@@ -12,7 +12,7 @@ pub use display_name::DisplayName;
 pub use hierarchy::Hierarchy;
 pub use policy::{AuthSecurityPolicy, validate_password};
 pub use entity::{apply_schema, register_schema, sync_schema};
-pub use seaorm_core::{BaseModel, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, Versioned};
+pub use flystem_seaorm_core::{BaseModel, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, Versioned};
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use chrono::Utc;
@@ -193,10 +193,10 @@ mod tests {
     #[test]
     fn base_model_trait_impl() {
         // 完整模型自动满足 BaseModel；裁剪模型满足对应子集 trait
-        fn assert_base<T: seaorm_core::BaseModel>() {}
-        fn assert_link<T: seaorm_core::CreatedAt + seaorm_core::CreatedBy>() {}
-        fn assert_perm<T: seaorm_core::CreatedAt + seaorm_core::UpdatedAt>() {}
-        fn assert_append<T: seaorm_core::CreatedAt>() {}
+        fn assert_base<T: flystem_seaorm_core::BaseModel>() {}
+        fn assert_link<T: flystem_seaorm_core::CreatedAt + flystem_seaorm_core::CreatedBy>() {}
+        fn assert_perm<T: flystem_seaorm_core::CreatedAt + flystem_seaorm_core::UpdatedAt>() {}
+        fn assert_append<T: flystem_seaorm_core::CreatedAt>() {}
 
         assert_base::<crate::entity::user::Model>();
         assert_base::<crate::entity::role::Model>();
@@ -411,8 +411,8 @@ mod prefix_attr_tests {
     use sea_orm::entity::prelude::*;
     use sea_orm::EntityName;
 
-    #[seaorm_macros::base_model(skip(created_by, updated_by, version))]
-    #[seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+    #[flystem_seaorm_macros::base_model(skip(created_by, updated_by, version))]
+    #[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
     #[sea_orm::model]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "widget", schema_name = "myschema", comment = "测试表")]

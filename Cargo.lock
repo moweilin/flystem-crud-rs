@@ -288,25 +288,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "auth"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "chrono",
- "password-hash",
- "rand 0.8.8",
- "sea-orm",
- "seaorm-core",
- "seaorm-macros",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -747,6 +728,38 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "spin",
+]
+
+[[package]]
+name = "flystem-auth"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "chrono",
+ "flystem-seaorm-core",
+ "flystem-seaorm-macros",
+ "password-hash",
+ "rand 0.8.8",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "flystem-seaorm-core"
+version = "0.1.0"
+
+[[package]]
+name = "flystem-seaorm-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1916,19 +1929,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debdc8729c37fdbf88472f97fd470393089f997a909e535ff67c544d18cfccf0"
 dependencies = [
  "heck 0.4.1",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "seaorm-core"
-version = "0.1.0"
-
-[[package]]
-name = "seaorm-macros"
-version = "0.1.0"
-dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",

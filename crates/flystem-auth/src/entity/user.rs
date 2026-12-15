@@ -2,8 +2,8 @@ use sea_orm::entity::prelude::*;
 use crate::{display_name::DisplayName, enabled::Enabled, soft_delete::SoftDelete};
 
 /// 用户实体：本地账号（argon2id 口令哈希）与外部身份源账号统一抽象。
-#[seaorm_macros::base_model]
-#[seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::base_model]
+#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "users")]

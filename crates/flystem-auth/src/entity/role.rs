@@ -1,42 +1,47 @@
 use sea_orm::entity::prelude::*;
 use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, soft_delete::SoftDelete};
 
-/// 用户组实体：RBAC 分组。用户可归属多个组（user_groups），组绑定多个角色（group_roles）；
-/// 最终权限 = 用户直接角色（user_roles） ∪ 所属各组角色（group_roles）扁平化去重。
-#[seaorm_macros::base_model]
-#[seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+/// 角色实体：权限码集合（jsonb 数组，`["*"]` 表示全部权限）。
+#[flystem_seaorm_macros::base_model]
+#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
-#[sea_orm(table_name = "groups")]
+#[sea_orm(table_name = "roles")]
 pub struct Model {
     /// 主键（UUID）
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
-    /// 组名。与 `deleted_at` 构成组合唯一索引（0=未删，软删后组名可复用）。
+    /// 角色名。与 `deleted_at` 构成组合唯一索引（0=未删，软删后角色名可复用）。
     #[sea_orm(unique_key = "name_deleted")]
     pub name: String,
-    /// 显示名（人类可读，当前为中文；name 为标识时承载展示）
+    /// 显示名（人类可读，当前为中文，如 管理员/操作员/只读；name 为英文代码标识）
     #[sea_orm(default_value = "")]
     pub display_name: String,
-    /// 父组 ID（单继承：可用于组织/子组层级）；非空，全 0 UUID（`Uuid::nil()`）表示根组。
+    /// 角色描述
+    #[sea_orm(default_value = "")]
+    pub description: String,
+    /// 是否系统内置角色（true=不可删除/不可改名；默认 false）
+    #[sea_orm(default_value = false)]
+    pub is_system: bool,
+    /// 父角色 ID（单继承：继承父角色权限）；非空，全 0 UUID（`Uuid::nil()`）表示根角色（不继承其他角色）。
     /// 注：nil 哨兵与自引用 FK 不兼容，完整性/防环由 app 校验。
     #[sea_orm(indexed)]
     pub parent_id: Uuid,
-    /// 组描述
-    #[sea_orm(default_value = "")]
-    pub description: String,
+    /// 权限码数组（JSON；内容以 domain::perms::REGISTRY 为准）
+    #[sea_orm(column_type = "JsonBinary")]
+    pub permissions: Json,
     /// 是否启用（true=启用，false=停用；默认 true）
     #[sea_orm(default_value = true)]
     pub enabled: bool,
     /// 软删除时间戳（Unix 秒，数字类型；默认 0=未删除，软删时置当前时间戳）
     #[sea_orm(default_value = 0, unique_key = "name_deleted")]
     pub deleted_at: i64,
-    /// 组内用户（经 user_groups）
-    #[sea_orm(has_many, via = "user_group")]
+    /// 直接拥有该角色的用户（经 user_roles）
+    #[sea_orm(has_many, via = "user_role")]
     pub users: HasMany<super::user::Entity>,
-    /// 组绑定角色（经 group_roles）
+    /// 绑定该角色的用户组（经 group_roles）
     #[sea_orm(has_many, via = "group_role")]
-    pub roles: HasMany<super::role::Entity>,
+    pub groups: HasMany<super::group::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

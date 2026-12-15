@@ -4,9 +4,9 @@ Entity-First SeaORM core traits, proc-macros, and auth entities extracted for sh
 
 ## Crates
 
-- `crates/seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`).
-- `crates/seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
-- `crates/auth`: Entity-First auth entities (user, role, group, permission, session, OAuth2/OIDC provider & identity, login audit) + Argon2id hashing & password policy, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
+- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`).
+- `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
+- `crates/flystem-auth`: Entity-First auth entities (user, role, group, permission, session, OAuth2/OIDC provider & identity, login audit) + Argon2id hashing & password policy, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
 
 ## 集成方式
 
@@ -28,11 +28,11 @@ exclude = [
 ]
 
 [workspace.dependencies]
-seaorm-core = { path = "libs/flystem-crud-rs/crates/seaorm-core" }
-seaorm-macros = { path = "libs/flystem-crud-rs/crates/seaorm-macros" }
-auth = { path = "libs/flystem-crud-rs/crates/auth" }
+flystem-seaorm-core = { path = "libs/flystem-crud-rs/crates/flystem-seaorm-core" }
+flystem-seaorm-macros = { path = "libs/flystem-crud-rs/crates/flystem-seaorm-macros" }
+flystem-auth = { path = "libs/flystem-crud-rs/crates/flystem-auth" }
 # 若只需单一数据库驱动，可关闭默认 feature 按需启用：
-# auth = { path = "libs/flystem-crud-rs/crates/auth", default-features = false, features = ["postgres"] }
+# flystem-auth = { path = "libs/flystem-crud-rs/crates/flystem-auth", default-features = false, features = ["postgres"] }
 ```
 
 协作与提交约定：
@@ -53,9 +53,9 @@ auth = { path = "libs/flystem-crud-rs/crates/auth" }
 
 ```toml
 [workspace.dependencies]
-seaorm-core = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
-seaorm-macros = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
-auth = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+flystem-seaorm-core = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+flystem-seaorm-macros = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+flystem-auth = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
 ```
 
 ## Verification

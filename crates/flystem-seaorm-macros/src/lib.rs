@@ -79,31 +79,31 @@ impl BaseField {
     fn trait_impl(self, ident: &Ident) -> proc_macro2::TokenStream {
         match self {
             Self::CreatedAt => quote! {
-                impl ::seaorm_core::CreatedAt for #ident {
+                impl ::flystem_seaorm_core::CreatedAt for #ident {
                     type Time = DateTimeUtc;
                     fn created_at(&self) -> Self::Time { self.created_at }
                 }
             },
             Self::CreatedBy => quote! {
-                impl ::seaorm_core::CreatedBy for #ident {
+                impl ::flystem_seaorm_core::CreatedBy for #ident {
                     type Id = Uuid;
                     fn created_by(&self) -> Option<Self::Id> { self.created_by }
                 }
             },
             Self::UpdatedAt => quote! {
-                impl ::seaorm_core::UpdatedAt for #ident {
+                impl ::flystem_seaorm_core::UpdatedAt for #ident {
                     type Time = DateTimeUtc;
                     fn updated_at(&self) -> Self::Time { self.updated_at }
                 }
             },
             Self::UpdatedBy => quote! {
-                impl ::seaorm_core::UpdatedBy for #ident {
+                impl ::flystem_seaorm_core::UpdatedBy for #ident {
                     type Id = Uuid;
                     fn updated_by(&self) -> Option<Self::Id> { self.updated_by }
                 }
             },
             Self::Version => quote! {
-                impl ::seaorm_core::Versioned for #ident {
+                impl ::flystem_seaorm_core::Versioned for #ident {
                     fn version(&self) -> i32 { self.version }
                 }
             },

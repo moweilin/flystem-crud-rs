@@ -1,8 +1,8 @@
 use sea_orm::entity::prelude::*;
 
 /// 权限点元数据：码→名称/分组（仅供管理页矩阵展示；内容以 domain::perms::REGISTRY 为准，启动时 upsert）。
-#[seaorm_macros::base_model(skip(created_by, updated_by, version))]
-#[seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::base_model(skip(created_by, updated_by, version))]
+#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "permissions")]

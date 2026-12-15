@@ -1,5 +1,5 @@
 [package]
-name = "seaorm-core"
+name = "flystem-seaorm-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
