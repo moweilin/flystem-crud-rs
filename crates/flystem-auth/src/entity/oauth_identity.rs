@@ -2,7 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// OAuth2 / OIDC 外部身份绑定实体：`(provider_id, subject)` 唯一映射到本地用户。
 #[flystem_seaorm_macros::base_model(skip(created_by, updated_by, version))]
-#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "oauth_identities")]

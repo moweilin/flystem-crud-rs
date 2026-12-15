@@ -4,7 +4,7 @@ use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, s
 /// 用户组实体：RBAC 分组。用户可归属多个组（user_groups），组绑定多个角色（group_roles）；
 /// 最终权限 = 用户直接角色（user_roles） ∪ 所属各组角色（group_roles）扁平化去重。
 #[flystem_seaorm_macros::base_model]
-#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "groups")]

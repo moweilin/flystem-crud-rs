@@ -3,7 +3,7 @@ use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, s
 
 /// 角色实体：权限码集合（jsonb 数组，`["*"]` 表示全部权限）。
 #[flystem_seaorm_macros::base_model]
-#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "roles")]

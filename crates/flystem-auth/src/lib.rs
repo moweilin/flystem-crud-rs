@@ -326,7 +326,7 @@ mod tests {
                 "oauth_providers",
                 "oauth_identities",
             ] {
-                let prefixed = format!("{}{tbl}", env!("AUTH_TABLE_PREFIX"));
+                let prefixed = format!("{}{tbl}", env!("FLYSTEM_AUTH_TABLE_PREFIX"));
                 assert!(builder_dbg.contains(&prefixed), "{backend:?} SchemaBuilder 缺少表 {prefixed}");
             }
 
@@ -412,7 +412,7 @@ mod prefix_attr_tests {
     use sea_orm::EntityName;
 
     #[flystem_seaorm_macros::base_model(skip(created_by, updated_by, version))]
-    #[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+    #[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
     #[sea_orm::model]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "widget", schema_name = "myschema", comment = "测试表")]

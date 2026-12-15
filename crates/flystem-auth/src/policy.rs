@@ -46,17 +46,17 @@ impl AuthSecurityPolicy {
                 .unwrap_or(def)
         };
         Self {
-            password_min_len: u("AUTH_PASSWORD_MIN_LEN", d.password_min_len).max(8),
-            require_upper: b("AUTH_REQUIRE_UPPER", d.require_upper),
-            require_lower: b("AUTH_REQUIRE_LOWER", d.require_lower),
-            require_digit: b("AUTH_REQUIRE_DIGIT", d.require_digit),
-            require_special: b("AUTH_REQUIRE_SPECIAL", d.require_special),
-            password_max_age_days: i("AUTH_PASSWORD_MAX_AGE_DAYS", d.password_max_age_days).max(0),
-            max_failed_logins: i("AUTH_MAX_FAILED_LOGINS", d.max_failed_logins as i64).max(1) as i32,
-            failed_window_secs: i("AUTH_FAILED_WINDOW_SECS", d.failed_window_secs).max(60),
-            lockout_secs: i("AUTH_LOCKOUT_SECS", d.lockout_secs).max(60),
-            session_ttl_secs: i("AUTH_SESSION_TTL_SECS", d.session_ttl_secs).max(300),
-            session_abs_ttl_secs: i("AUTH_SESSION_ABS_TTL_SECS", d.session_abs_ttl_secs).max(600),
+            password_min_len: u("FLYSTEM_AUTH_PASSWORD_MIN_LEN", d.password_min_len).max(8),
+            require_upper: b("FLYSTEM_AUTH_REQUIRE_UPPER", d.require_upper),
+            require_lower: b("FLYSTEM_AUTH_REQUIRE_LOWER", d.require_lower),
+            require_digit: b("FLYSTEM_AUTH_REQUIRE_DIGIT", d.require_digit),
+            require_special: b("FLYSTEM_AUTH_REQUIRE_SPECIAL", d.require_special),
+            password_max_age_days: i("FLYSTEM_AUTH_PASSWORD_MAX_AGE_DAYS", d.password_max_age_days).max(0),
+            max_failed_logins: i("FLYSTEM_AUTH_MAX_FAILED_LOGINS", d.max_failed_logins as i64).max(1) as i32,
+            failed_window_secs: i("FLYSTEM_AUTH_FAILED_WINDOW_SECS", d.failed_window_secs).max(60),
+            lockout_secs: i("FLYSTEM_AUTH_LOCKOUT_SECS", d.lockout_secs).max(60),
+            session_ttl_secs: i("FLYSTEM_AUTH_SESSION_TTL_SECS", d.session_ttl_secs).max(300),
+            session_abs_ttl_secs: i("FLYSTEM_AUTH_SESSION_ABS_TTL_SECS", d.session_abs_ttl_secs).max(600),
         }
     }
 }

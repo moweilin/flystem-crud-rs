@@ -3,7 +3,7 @@ use sea_orm::entity::prelude::*;
 /// 登录日志实体：记录每次登录尝试（成功/失败），用于审计、失败锁定窗口统计与异常检测。
 /// 追加写、不软删；高量级可按月分区（迁移决定）。
 #[flystem_seaorm_macros::base_model(skip(created_by, updated_at, updated_by, version))]
-#[flystem_seaorm_macros::table_prefix(env = "AUTH_TABLE_PREFIX")]
+#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "login_logs")]
