@@ -8,6 +8,56 @@ Entity-First SeaORM core traits, proc-macros, and auth entities extracted for sh
 - `crates/seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
 - `crates/auth`: Entity-First auth entities (user, role, group, permission, session, OAuth2/OIDC provider & identity, login audit) + Argon2id hashing & password policy, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
 
+## 集成方式
+
+### 1. 集成开发阶段（推荐：Git Submodule，统一放置于 `libs/flystem-crud-rs`）
+
+当 `flystem-crud-rs` 仍在演进、需要与业务仓库联动修改和调试时，建议作为 Git 子模块统一挂到业务仓库的 `libs/flystem-crud-rs` 目录（避免使用仅表达 Git 机制的 `submodules/` 目录名）：
+
+```bash
+# 在业务仓库根目录添加子模块
+git submodule add https://github.com/moweilin/flystem-crud-rs.git libs/flystem-crud-rs
+```
+
+在业务仓库根 `Cargo.toml` 中排除嵌套 workspace 并配置本地路径依赖：
+
+```toml
+[workspace]
+exclude = [
+    "libs/flystem-crud-rs",
+]
+
+[workspace.dependencies]
+seaorm-core = { path = "libs/flystem-crud-rs/crates/seaorm-core" }
+seaorm-macros = { path = "libs/flystem-crud-rs/crates/seaorm-macros" }
+auth = { path = "libs/flystem-crud-rs/crates/auth" }
+# 若只需单一数据库驱动，可关闭默认 feature 按需启用：
+# auth = { path = "libs/flystem-crud-rs/crates/auth", default-features = false, features = ["postgres"] }
+```
+
+协作与提交约定：
+- 克隆业务仓库时带子模块：`git clone --recurse-submodules <repo-url>`（或后续执行 `git submodule update --init --recursive`）。
+- 若在 `libs/flystem-crud-rs` 内有修改，先在子模块目录提交并推送到上游，再在业务仓库提交子模块指针更新：
+  ```bash
+  cd libs/flystem-crud-rs
+  git checkout main
+  git add -A && git commit -m "..." && git push origin main
+  cd ../..
+  git add libs/flystem-crud-rs && git commit -m "chore: bump flystem-crud-rs"
+  ```
+- 若使用 Docker 构建，记得在 `Dockerfile` 中同步拷贝 `COPY libs ./libs`。
+
+### 2. 成熟稳定后（Git / Registry 依赖）
+
+待 API 稳定并打 tag 后，业务仓库可直接切换为远程依赖（建议锁定 `tag` 或 `rev`）：
+
+```toml
+[workspace.dependencies]
+seaorm-core = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+seaorm-macros = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+auth = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+```
+
 ## Verification
 
 ```bash
