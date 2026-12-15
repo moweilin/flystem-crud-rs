@@ -6,11 +6,13 @@ pub mod enabled;
 pub mod display_name;
 pub mod hierarchy;
 pub mod policy;
+pub mod service;
 pub use soft_delete::SoftDelete;
 pub use enabled::Enabled;
 pub use display_name::DisplayName;
 pub use hierarchy::Hierarchy;
 pub use policy::{AuthSecurityPolicy, validate_password};
+pub use service::{AuthError, AuthUser, CreateUserInput, LoginResponse};
 pub use entity::{apply_schema, register_schema, sync_schema};
 pub use flystem_seaorm_core::{BaseModel, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, Versioned};
 

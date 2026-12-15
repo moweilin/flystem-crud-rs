@@ -1,0 +1,17 @@
+[package]
+name = "flystem-axum"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["auth"]
+auth = ["dep:flystem-auth"]
+
+[dependencies]
+axum.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+flystem-auth = { path = "../flystem-auth", optional = true }

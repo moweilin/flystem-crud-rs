@@ -1,0 +1,228 @@
+//! Axum 认证提取器与开箱即用路由（`/login`、`/logout`、`/me`、`/change-password`、`/users`、`/roles`）。
+
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use flystem_auth::service::{self, AuthUser, CreateUserInput, LoginResponse};
+use flystem_auth::AuthSecurityPolicy;
+use sea_orm::DatabaseConnection;
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::error::ApiError;
+
+/// 认证运行时状态，供业务 `AppState` 组合并通过 [`HasAuthState`] 暴露。
+#[derive(Clone)]
+pub struct AuthState {
+    pub db: DatabaseConnection,
+    pub policy: AuthSecurityPolicy,
+    /// `true` 时 [`OptionalActor`] 强制要求有效 Bearer 会话；`false` 时匿名放行，有令牌则自动提取操作人 ID。
+    pub auth_required: bool,
+}
+
+impl AuthState {
+    pub fn new(db: DatabaseConnection, policy: AuthSecurityPolicy, auth_required: bool) -> Self {
+        Self {
+            db,
+            policy,
+            auth_required,
+        }
+    }
+
+    /// 从环境变量加载安全策略与 `FLYSTEM_AUTH_REQUIRED`（默认 `false`）。
+    pub fn from_env(db: DatabaseConnection) -> Self {
+        let auth_required = std::env::var("FLYSTEM_AUTH_REQUIRED")
+            .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE"))
+            .unwrap_or(false);
+        Self {
+            db,
+            policy: AuthSecurityPolicy::from_env(),
+            auth_required,
+        }
+    }
+}
+
+/// 业务 `AppState` 实现此 trait 后即可直接挂载 [`router`] 并使用 [`CurrentUser`] / [`OptionalActor`] 提取器。
+pub trait HasAuthState {
+    fn auth_state(&self) -> AuthState;
+}
+
+impl HasAuthState for AuthState {
+    fn auth_state(&self) -> AuthState {
+        self.clone()
+    }
+}
+
+/// 从 `Authorization: Bearer <token>` 请求头提取令牌。
+pub fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer ").or_else(|| s.strip_prefix("bearer ")))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+/// 强认证提取器：必须携带有效 Bearer 会话令牌，否则返回 `401 Unauthorized`。
+#[derive(Debug, Clone)]
+pub struct CurrentUser(pub AuthUser);
+
+impl<S> FromRequestParts<S> for CurrentUser
+where
+    S: HasAuthState + Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let auth = state.auth_state();
+        let token = extract_bearer_token(&parts.headers)
+            .ok_or_else(|| ApiError::unauthorized("缺少认证令牌 (Authorization: Bearer <token>)"))?;
+        let user = service::authenticate_token(&auth.db, &auth.policy, token)
+            .await?
+            .ok_or_else(|| ApiError::unauthorized("登录会话无效或已过期"))?;
+        Ok(Self(user))
+    }
+}
+
+/// 可选/可配置操作人 ID 提取器：
+/// - `auth_required == true` 时等价于强认证并返回 `Some(user.id)`；
+/// - `auth_required == false` 时若带有效 Bearer 令牌则返回 `Some(user.id)` 写入审计列，否则返回 `None`。
+#[derive(Debug, Clone, Copy)]
+pub struct OptionalActor(pub Option<Uuid>);
+
+impl<S> FromRequestParts<S> for OptionalActor
+where
+    S: HasAuthState + Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let auth = state.auth_state();
+        if auth.auth_required {
+            let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
+            return Ok(Self(Some(user.user.id)));
+        }
+        if let Some(token) = extract_bearer_token(&parts.headers) {
+            if let Ok(Some(user)) =
+                service::authenticate_token(&auth.db, &auth.policy, token).await
+            {
+                return Ok(Self(Some(user.user.id)));
+            }
+        }
+        Ok(Self(None))
+    }
+}
+
+/// 开箱即用的认证与 RBAC 路由，建议在业务侧 `.nest("/api/auth", flystem_axum::auth::router())`。
+pub fn router<S>() -> Router<S>
+where
+    S: HasAuthState + Clone + Send + Sync + 'static,
+{
+    Router::new()
+        .route("/login", post(handle_login::<S>))
+        .route("/logout", post(handle_logout::<S>))
+        .route("/me", get(handle_me))
+        .route("/change-password", post(handle_change_password::<S>))
+        .route("/users", get(handle_list_users::<S>).post(handle_create_user::<S>))
+        .route("/roles", get(handle_list_roles::<S>))
+}
+
+#[derive(Deserialize)]
+struct LoginRequest {
+    username: String,
+    password: String,
+}
+
+async fn handle_login<S: HasAuthState>(
+    State(state): State<S>,
+    headers: HeaderMap,
+    Json(req): Json<LoginRequest>,
+) -> Result<Json<LoginResponse>, ApiError> {
+    let auth = state.auth_state();
+    let ua = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(|s| s.trim().to_string());
+
+    let resp = service::login(&auth.db, &auth.policy, &req.username, &req.password, ip, ua).await?;
+    Ok(Json(resp))
+}
+
+async fn handle_logout<S: HasAuthState>(
+    State(state): State<S>,
+    headers: HeaderMap,
+) -> Json<serde_json::Value> {
+    let auth = state.auth_state();
+    if let Some(token) = extract_bearer_token(&headers) {
+        let _ = service::logout(&auth.db, token).await;
+    }
+    Json(serde_json::json!({ "ok": true }))
+}
+
+async fn handle_me(CurrentUser(user): CurrentUser) -> Json<AuthUser> {
+    Json(user)
+}
+
+#[derive(Deserialize)]
+struct ChangePasswordRequest {
+    old_password: String,
+    new_password: String,
+}
+
+async fn handle_change_password<S: HasAuthState>(
+    State(state): State<S>,
+    CurrentUser(user): CurrentUser,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let auth = state.auth_state();
+    service::change_password(
+        &auth.db,
+        &auth.policy,
+        &user,
+        &req.old_password,
+        &req.new_password,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn handle_list_users<S: HasAuthState>(
+    State(state): State<S>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Vec<flystem_auth::entity::user::Model>>, ApiError> {
+    if !user.is_admin() {
+        return Err(ApiError::forbidden("仅管理员可查看用户列表"));
+    }
+    let auth = state.auth_state();
+    let users = service::list_users(&auth.db).await?;
+    Ok(Json(users))
+}
+
+async fn handle_create_user<S: HasAuthState>(
+    State(state): State<S>,
+    CurrentUser(user): CurrentUser,
+    Json(input): Json<CreateUserInput>,
+) -> Result<(StatusCode, Json<flystem_auth::entity::user::Model>), ApiError> {
+    if !user.is_admin() {
+        return Err(ApiError::forbidden("仅管理员可创建用户"));
+    }
+    let auth = state.auth_state();
+    let created = service::create_user(&auth.db, &auth.policy, user.user.id, input).await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+async fn handle_list_roles<S: HasAuthState>(
+    State(state): State<S>,
+    CurrentUser(_user): CurrentUser,
+) -> Result<Json<Vec<flystem_auth::entity::role::Model>>, ApiError> {
+    let auth = state.auth_state();
+    let roles = service::list_roles(&auth.db).await?;
+    Ok(Json(roles))
+}
