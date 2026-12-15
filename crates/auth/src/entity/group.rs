@@ -9,8 +9,8 @@ use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, s
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "groups")]
 pub struct Model {
-    /// 主键（UUID，默认 uuidv7()）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    /// 主键（UUID）
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 组名。与 `deleted_at` 构成组合唯一索引（0=未删，软删后组名可复用）。
     #[sea_orm(unique_key = "name_deleted")]

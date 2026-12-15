@@ -8,7 +8,7 @@ use sea_orm::entity::prelude::*;
 #[sea_orm(table_name = "oauth_identities")]
 pub struct Model {
     /// 主键（UUID）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 关联本地用户 ID（FK users 级联删除）
     #[sea_orm(indexed)]

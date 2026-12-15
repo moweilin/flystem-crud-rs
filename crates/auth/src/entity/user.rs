@@ -9,7 +9,7 @@ use crate::{display_name::DisplayName, enabled::Enabled, soft_delete::SoftDelete
 #[sea_orm(table_name = "users")]
 pub struct Model {
     /// 主键（UUID）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 登录用户名。与 `deleted_at` 构成组合唯一索引（0=未删，软删置 Unix 时间戳，软删后用户名可复用）。
     #[sea_orm(unique_key = "username_deleted")]

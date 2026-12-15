@@ -8,8 +8,8 @@ use sea_orm::entity::prelude::*;
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "login_logs")]
 pub struct Model {
-    /// 主键（UUID，默认 uuidv7()）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    /// 主键（UUID）
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 用户 ID（可空：用户名不存在/未识别时为 NULL；用户删除时置空）
     #[sea_orm(indexed)]

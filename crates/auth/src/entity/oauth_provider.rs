@@ -9,7 +9,7 @@ use crate::{display_name::DisplayName, enabled::Enabled, soft_delete::SoftDelete
 #[sea_orm(table_name = "oauth_providers")]
 pub struct Model {
     /// 主键（UUID）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 提供方唯一标识码（如 `keycloak` / `wecom` / `github`）
     #[sea_orm(unique_key = "code_deleted")]
@@ -47,8 +47,8 @@ pub struct Model {
     /// 首次登录默认授予角色名
     #[sea_orm(default_value = "viewer")]
     pub default_role: String,
-    /// 外部组/角色 → 本地角色映射（jsonb 对象）
-    #[sea_orm(column_type = "JsonBinary", default_expr = "Expr::cust(\"'{}'::jsonb\")")]
+    /// 外部组/角色 → 本地角色映射（JSON 对象）
+    #[sea_orm(column_type = "JsonBinary")]
     pub role_mapping: Json,
     /// 首次登录是否自动创建本地用户
     #[sea_orm(default_value = true)]

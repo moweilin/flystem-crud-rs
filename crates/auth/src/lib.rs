@@ -15,8 +15,12 @@ pub use entity::{apply_schema, register_schema, sync_schema};
 pub use seaorm_core::{BaseModel, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, Versioned};
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
+use chrono::Utc;
 use password_hash::{SaltString, rand_core::OsRng};
-use sea_orm::EntityName;
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DbErr, EntityTrait,
+    PaginatorTrait, QueryFilter,
+};
 use uuid::Uuid;
 
 pub fn hash_password(pw: &str) -> Result<String, password_hash::Error> {
@@ -31,14 +35,8 @@ pub fn verify_password(pw: &str, hash: &str) -> bool {
     }
 }
 
-/// 幂等写入内置系统角色（admin / operator / viewer）。
-pub async fn seed_builtin_roles(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
-    let roles_tbl = entity::role::Entity.table_name();
-    let sql = format!(
-        "INSERT INTO {roles_tbl}(id, name, display_name, description, is_system, parent_id, permissions, enabled, deleted_at, created_at, updated_at, version) \
-         VALUES($1,$2,$3,$4,true,$5,$6,true,0,now(),now(),1) \
-         ON CONFLICT (name, deleted_at) DO UPDATE SET is_system = true, display_name = EXCLUDED.display_name"
-    );
+/// 幂等写入内置系统角色（admin / operator / viewer）；兼容 PostgreSQL / SQLite / MySQL。
+pub async fn seed_builtin_roles<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
     let specs = [
         (
             "admin",
@@ -59,66 +57,106 @@ pub async fn seed_builtin_roles(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> 
             serde_json::json!(["dashboard:view", "live:view", "play:playback", "event:view"]),
         ),
     ];
+    let now = Utc::now();
     for (name, display, desc, perms) in specs {
-        sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
-            .bind(Uuid::now_v7())
-            .bind(name)
-            .bind(display)
-            .bind(desc)
-            .bind(Uuid::nil())
-            .bind(perms)
-            .execute(pool)
+        let existing = entity::role::Entity::find()
+            .filter(entity::role::Column::Name.eq(name))
+            .filter(entity::role::Column::DeletedAt.eq(0_i64))
+            .one(db)
             .await?;
+        if let Some(model) = existing {
+            let mut active: entity::role::ActiveModel = model.into();
+            active.is_system = Set(true);
+            active.display_name = Set(display.to_string());
+            active.updated_at = Set(now);
+            active.update(db).await?;
+        } else {
+            let active = entity::role::ActiveModel {
+                id: Set(Uuid::now_v7()),
+                name: Set(name.to_string()),
+                display_name: Set(display.to_string()),
+                description: Set(desc.to_string()),
+                is_system: Set(true),
+                parent_id: Set(Uuid::nil()),
+                permissions: Set(perms),
+                enabled: Set(true),
+                deleted_at: Set(0),
+                created_at: Set(now),
+                created_by: Set(None),
+                updated_at: Set(now),
+                updated_by: Set(None),
+                version: Set(1),
+            };
+            active.insert(db).await?;
+        }
     }
     Ok(())
 }
 
-/// 首次引导创建内置管理员账号（幂等；已存在则跳过）。
-pub async fn bootstrap_admin(
-    pool: &sqlx::PgPool,
+/// 首次引导创建内置管理员账号（幂等；已存在则跳过）；兼容 PostgreSQL / SQLite / MySQL。
+pub async fn bootstrap_admin<C: ConnectionTrait>(
+    db: &C,
     user: &str,
     pw: &str,
     force_change_pw: bool,
-) -> Result<(), sqlx::Error> {
-    let users_tbl = entity::user::Entity.table_name();
-    let roles_tbl = entity::role::Entity.table_name();
-    let user_roles_tbl = entity::user_role::Entity.table_name();
-
-    let exists: (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM {users_tbl} WHERE username=$1 AND deleted_at=0"
-    )))
-    .bind(user)
-    .fetch_one(pool)
-    .await?;
-    if exists.0 > 0 {
+) -> Result<(), DbErr> {
+    let exists = entity::user::Entity::find()
+        .filter(entity::user::Column::Username.eq(user))
+        .filter(entity::user::Column::DeletedAt.eq(0_i64))
+        .count(db)
+        .await?;
+    if exists > 0 {
         return Ok(());
     }
-    let hash = hash_password(pw).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    let hash = hash_password(pw).map_err(|e| DbErr::Custom(e.to_string()))?;
     let uid = Uuid::now_v7();
-    let ins_user = format!(
-        "INSERT INTO {users_tbl}(id, username, display_name, password_hash, password_changed_at, must_change_password, source, failed_login_count, enabled, deleted_at, created_at, updated_at, version) \
-         VALUES($1,$2,$2,$3,now(),$4,'local',0,true,0,now(),now(),1)"
-    );
-    sqlx::query(sqlx::AssertSqlSafe(ins_user))
-        .bind(uid)
-        .bind(user)
-        .bind(&hash)
-        .bind(force_change_pw)
-        .execute(pool)
-        .await?;
+    let now = Utc::now();
+    let new_user = entity::user::ActiveModel {
+        id: Set(uid),
+        username: Set(user.to_string()),
+        phone: Set(None),
+        email: Set(None),
+        display_name: Set(user.to_string()),
+        password_hash: Set(Some(hash)),
+        password_changed_at: Set(Some(now)),
+        must_change_password: Set(force_change_pw),
+        source: Set("local".to_string()),
+        failed_login_count: Set(0),
+        failed_login_at: Set(None),
+        locked_until: Set(None),
+        last_login_at: Set(None),
+        last_login_ip: Set(None),
+        enabled: Set(true),
+        deleted_at: Set(0),
+        created_at: Set(now),
+        created_by: Set(None),
+        updated_at: Set(now),
+        updated_by: Set(None),
+        version: Set(1),
+    };
+    new_user.insert(db).await?;
 
-    let role: (Uuid,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT id FROM {roles_tbl} WHERE name='admin' AND deleted_at=0 LIMIT 1"
-    )))
-    .fetch_one(pool)
-    .await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO {user_roles_tbl}(user_id, role_id, created_at) VALUES($1,$2,now()) ON CONFLICT DO NOTHING"
-    )))
-    .bind(uid)
-    .bind(role.0)
-    .execute(pool)
-    .await?;
+    let admin_role = entity::role::Entity::find()
+        .filter(entity::role::Column::Name.eq("admin"))
+        .filter(entity::role::Column::DeletedAt.eq(0_i64))
+        .one(db)
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound("builtin admin role not found; call seed_builtin_roles first".to_string()))?;
+
+    let existing_link = entity::user_role::Entity::find()
+        .filter(entity::user_role::Column::UserId.eq(uid))
+        .filter(entity::user_role::Column::RoleId.eq(admin_role.id))
+        .one(db)
+        .await?;
+    if existing_link.is_none() {
+        let link = entity::user_role::ActiveModel {
+            user_id: Set(uid),
+            role_id: Set(admin_role.id),
+            created_at: Set(now),
+            created_by: Set(None),
+        };
+        link.insert(db).await?;
+    }
     Ok(())
 }
 
@@ -272,64 +310,99 @@ mod tests {
         assert_related::<crate::entity::oauth_provider::Entity, crate::entity::oauth_identity::Entity>();
         assert_related::<crate::entity::oauth_identity::Entity, crate::entity::oauth_provider::Entity>();
 
-        let schema = Schema::new(DbBackend::Postgres);
-        let builder_dbg = format!("{:?}", crate::register_schema(Schema::new(DbBackend::Postgres).builder()));
-        for tbl in [
-            "users",
-            "roles",
-            "groups",
-            "user_roles",
-            "user_groups",
-            "group_roles",
-            "sessions",
-            "permissions",
-            "login_logs",
-            "oauth_providers",
-            "oauth_identities",
-        ] {
-            let prefixed = format!("{}{tbl}", env!("AUTH_TABLE_PREFIX"));
-            assert!(builder_dbg.contains(&prefixed), "SchemaBuilder 缺少表 {prefixed}");
+        for backend in [DbBackend::Postgres, DbBackend::Sqlite, DbBackend::MySql] {
+            let schema = Schema::new(backend);
+            let builder_dbg = format!("{:?}", crate::register_schema(Schema::new(backend).builder()));
+            for tbl in [
+                "users",
+                "roles",
+                "groups",
+                "user_roles",
+                "user_groups",
+                "group_roles",
+                "sessions",
+                "permissions",
+                "login_logs",
+                "oauth_providers",
+                "oauth_identities",
+            ] {
+                let prefixed = format!("{}{tbl}", env!("AUTH_TABLE_PREFIX"));
+                assert!(builder_dbg.contains(&prefixed), "{backend:?} SchemaBuilder 缺少表 {prefixed}");
+            }
+
+            let user_sql = backend
+                .build(&schema.create_table_from_entity(crate::entity::user::Entity))
+                .to_string();
+            assert!(user_sql.contains("CURRENT_TIMESTAMP"), "{backend:?} users 应带 CURRENT_TIMESTAMP 默认值: {user_sql}");
+            assert!(!user_sql.contains("uuidv7()"), "{backend:?} users 不应含 Postgres 专属 uuidv7(): {user_sql}");
+
+            let role_sql = backend
+                .build(&schema.create_table_from_entity(crate::entity::role::Entity))
+                .to_string();
+            assert!(!role_sql.contains("::jsonb"), "{backend:?} roles 不应含 Postgres 专属 ::jsonb: {role_sql}");
+
+            let user_idx_sql: Vec<String> = schema
+                .create_index_from_entity(crate::entity::user::Entity)
+                .into_iter()
+                .map(|s| backend.build(&s).to_string())
+                .collect();
+            assert!(
+                user_idx_sql.iter().any(|s| s.contains("UNIQUE") && s.contains("username") && s.contains("deleted_at")),
+                "{backend:?} users 应生成 username+deleted_at 组合唯一索引: {user_idx_sql:?}"
+            );
+
+            let role_idx_sql: Vec<String> = schema
+                .create_index_from_entity(crate::entity::role::Entity)
+                .into_iter()
+                .map(|s| backend.build(&s).to_string())
+                .collect();
+            assert!(
+                role_idx_sql.iter().any(|s| s.contains("UNIQUE") && s.contains("name") && s.contains("deleted_at")),
+                "{backend:?} roles 应生成 name+deleted_at 组合唯一索引: {role_idx_sql:?}"
+            );
+
+            let ur_sql = backend
+                .build(&schema.create_table_from_entity(crate::entity::user_role::Entity))
+                .to_string();
+            assert!(ur_sql.contains("FOREIGN KEY") && ur_sql.contains("ON DELETE CASCADE"), "{backend:?} user_roles 应带级联外键: {ur_sql}");
+
+            let sess_sql = backend
+                .build(&schema.create_table_from_entity(crate::entity::session::Entity))
+                .to_string();
+            assert!(sess_sql.contains("FOREIGN KEY") && sess_sql.contains("ON DELETE CASCADE"), "{backend:?} sessions 应带级联外键: {sess_sql}");
+
+            let log_sql = backend
+                .build(&schema.create_table_from_entity(crate::entity::login_log::Entity))
+                .to_string();
+            assert!(log_sql.contains("FOREIGN KEY") && log_sql.contains("ON DELETE SET NULL"), "{backend:?} login_logs 应带 ON DELETE SET NULL 外键: {log_sql}");
         }
+    }
 
-        let user_sql = DbBackend::Postgres
-            .build(&schema.create_table_from_entity(crate::entity::user::Entity))
-            .to_string();
-        assert!(user_sql.contains("CURRENT_TIMESTAMP"), "users 应带 CURRENT_TIMESTAMP 默认值: {user_sql}");
+    #[cfg(feature = "sqlite")]
+    #[tokio::test]
+    async fn sqlite_sync_seed_and_bootstrap_idempotent() {
+        use sea_orm::{Database, EntityTrait};
 
-        let user_idx_sql: Vec<String> = schema
-            .create_index_from_entity(crate::entity::user::Entity)
-            .into_iter()
-            .map(|s| DbBackend::Postgres.build(&s).to_string())
-            .collect();
-        assert!(
-            user_idx_sql.iter().any(|s| s.contains("UNIQUE") && s.contains("username") && s.contains("deleted_at")),
-            "users 应生成 username+deleted_at 组合唯一索引: {user_idx_sql:?}"
-        );
+        let db = Database::connect("sqlite::memory:").await.expect("connect sqlite memory");
+        crate::sync_schema(&db).await.expect("sync_schema");
+        crate::seed_builtin_roles(&db).await.expect("seed_builtin_roles 1");
+        crate::seed_builtin_roles(&db).await.expect("seed_builtin_roles 2");
+        crate::bootstrap_admin(&db, "admin", "Adm!n@Secure2026", false)
+            .await
+            .expect("bootstrap_admin 1");
+        crate::bootstrap_admin(&db, "admin", "Adm!n@Secure2026", false)
+            .await
+            .expect("bootstrap_admin 2");
 
-        let role_idx_sql: Vec<String> = schema
-            .create_index_from_entity(crate::entity::role::Entity)
-            .into_iter()
-            .map(|s| DbBackend::Postgres.build(&s).to_string())
-            .collect();
-        assert!(
-            role_idx_sql.iter().any(|s| s.contains("UNIQUE") && s.contains("name") && s.contains("deleted_at")),
-            "roles 应生成 name+deleted_at 组合唯一索引: {role_idx_sql:?}"
-        );
-
-        let ur_sql = DbBackend::Postgres
-            .build(&schema.create_table_from_entity(crate::entity::user_role::Entity))
-            .to_string();
-        assert!(ur_sql.contains("FOREIGN KEY") && ur_sql.contains("ON DELETE CASCADE"), "user_roles 应带级联外键: {ur_sql}");
-
-        let sess_sql = DbBackend::Postgres
-            .build(&schema.create_table_from_entity(crate::entity::session::Entity))
-            .to_string();
-        assert!(sess_sql.contains("FOREIGN KEY") && sess_sql.contains("ON DELETE CASCADE"), "sessions 应带级联外键: {sess_sql}");
-
-        let log_sql = DbBackend::Postgres
-            .build(&schema.create_table_from_entity(crate::entity::login_log::Entity))
-            .to_string();
-        assert!(log_sql.contains("FOREIGN KEY") && log_sql.contains("ON DELETE SET NULL"), "login_logs 应带 ON DELETE SET NULL 外键: {log_sql}");
+        let roles = crate::entity::role::Entity::find().all(&db).await.expect("find roles");
+        assert_eq!(roles.len(), 3);
+        let users = crate::entity::user::Entity::find().all(&db).await.expect("find users");
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].username, "admin");
+        assert!(crate::verify_password(
+            "Adm!n@Secure2026",
+            users[0].password_hash.as_deref().unwrap_or_default()
+        ));
     }
 }
 

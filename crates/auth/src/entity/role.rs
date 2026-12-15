@@ -9,7 +9,7 @@ use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, s
 #[sea_orm(table_name = "roles")]
 pub struct Model {
     /// 主键（UUID）
-    #[sea_orm(primary_key, auto_increment = false, default_expr = "Expr::cust(\"uuidv7()\")")]
+    #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     /// 角色名。与 `deleted_at` 构成组合唯一索引（0=未删，软删后角色名可复用）。
     #[sea_orm(unique_key = "name_deleted")]
@@ -27,8 +27,8 @@ pub struct Model {
     /// 注：nil 哨兵与自引用 FK 不兼容，完整性/防环由 app 校验。
     #[sea_orm(indexed)]
     pub parent_id: Uuid,
-    /// 权限码数组（jsonb；内容以 domain::perms::REGISTRY 为准）
-    #[sea_orm(column_type = "JsonBinary", default_expr = "Expr::cust(\"'[]'::jsonb\")")]
+    /// 权限码数组（JSON；内容以 domain::perms::REGISTRY 为准）
+    #[sea_orm(column_type = "JsonBinary")]
     pub permissions: Json,
     /// 是否启用（true=启用，false=停用；默认 true）
     #[sea_orm(default_value = true)]

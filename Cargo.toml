@@ -9,8 +9,7 @@ rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "json", "chrono", "uuid", "migrate"] }
-sea-orm = { version = "2.0.4", features = ["macros", "sqlx-postgres", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync"] }
+sea-orm = { version = "2.0.4", features = ["macros", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync"] }
 argon2 = "0.5"
 password-hash = { version = "0.5", features = ["std"] }
 rand = "0.8"

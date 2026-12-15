@@ -4,12 +4,18 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["postgres", "sqlite", "mysql"]
+postgres = ["sea-orm/sqlx-postgres"]
+sqlite = ["sea-orm/sqlx-sqlite"]
+mysql = ["sea-orm/sqlx-mysql"]
+
 [dependencies]
 argon2.workspace = true
+chrono.workspace = true
 tracing.workspace = true
 password-hash.workspace = true
 rand.workspace = true
-sqlx.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 sea-orm.workspace = true
@@ -17,3 +23,6 @@ serde.workspace = true
 serde_json.workspace = true
 seaorm-macros = { path = "../seaorm-macros" }
 seaorm-core = { path = "../seaorm-core" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
