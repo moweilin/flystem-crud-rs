@@ -1,5 +1,5 @@
 use sea_orm::entity::prelude::*;
-use crate::{display_name::DisplayName, enabled::Enabled, soft_delete::SoftDelete};
+use crate::{DisplayName, Enabled, SoftDelete};
 
 /// 用户实体：本地账号（argon2id 口令哈希）与外部身份源账号统一抽象。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]

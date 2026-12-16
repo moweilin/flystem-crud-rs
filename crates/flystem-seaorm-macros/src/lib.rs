@@ -267,7 +267,53 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
         .extend(args.builtin_fields.iter().map(|f| f.field_def()));
 
     let ident = &s.ident;
-    let impls = args.builtin_fields.iter().map(|f| f.trait_impl(ident));
+    let mut impls: Vec<proc_macro2::TokenStream> = args
+        .builtin_fields
+        .iter()
+        .map(|f| f.trait_impl(ident))
+        .collect();
+
+    let has_all_base = BaseField::BASE_ENTITY
+        .iter()
+        .all(|f| args.builtin_fields.contains(f));
+    if has_all_base {
+        impls.push(quote! {
+            impl ::flystem_seaorm_core::BaseEntityActive for ActiveModel {
+                type Time = DateTimeUtc;
+                type Id = Uuid;
+                fn stamp_create(&mut self, now: Self::Time, actor: Option<Self::Id>) {
+                    self.created_at = ::sea_orm::ActiveValue::Set(now);
+                    self.created_by = ::sea_orm::ActiveValue::Set(actor);
+                    self.updated_at = ::sea_orm::ActiveValue::Set(now);
+                    self.updated_by = ::sea_orm::ActiveValue::Set(actor);
+                    self.version = ::sea_orm::ActiveValue::Set(1);
+                }
+                fn stamp_update(
+                    &mut self,
+                    now: Self::Time,
+                    actor: Option<Self::Id>,
+                    current_version: i32,
+                ) {
+                    self.updated_at = ::sea_orm::ActiveValue::Set(now);
+                    self.updated_by = ::sea_orm::ActiveValue::Set(actor);
+                    self.version = ::sea_orm::ActiveValue::Set(current_version.saturating_add(1));
+                }
+            }
+        });
+    } else if args.builtin_fields.contains(&BaseField::CreatedAt)
+        && args.builtin_fields.contains(&BaseField::CreatedBy)
+    {
+        impls.push(quote! {
+            impl ::flystem_seaorm_core::LinkEntityActive for ActiveModel {
+                type Time = DateTimeUtc;
+                type Id = Uuid;
+                fn stamp_link(&mut self, now: Self::Time, actor: Option<Self::Id>) {
+                    self.created_at = ::sea_orm::ActiveValue::Set(now);
+                    self.created_by = ::sea_orm::ActiveValue::Set(actor);
+                }
+            }
+        });
+    }
 
     if let Some((first, rest)) = args.custom_bases.split_first() {
         let active_first = active_trait_path(first);

@@ -1,25 +1,18 @@
 //! 本地认证（argon2id + 强安全策略）+ OAuth2/OIDC 实体 + bootstrap。
 //! auth 相关 SeaORM 实体见 [`entity`]（便于日后将 auth 模块抽离复用）。
 pub mod entity;
-pub mod soft_delete;
-pub mod enabled;
-pub mod display_name;
-pub mod hierarchy;
 pub mod config;
 pub mod policy;
 pub mod service;
 pub use config::AuthConfig;
-pub use soft_delete::SoftDelete;
-pub use enabled::Enabled;
-pub use display_name::DisplayName;
-pub use hierarchy::Hierarchy;
+pub use flystem_seaorm_core::{
+    AppendEntity, BaseEntity, BaseEntityActive, CreatedAt, CreatedBy, DisplayName, Enabled,
+    Hierarchy, LinkEntity, LinkEntityActive, SoftDelete, TimestampedEntity, UpdatedAt, UpdatedBy,
+    Versioned,
+};
 pub use policy::{AuthSecurityPolicy, validate_password};
 pub use service::{AuthError, AuthUser, CreateUserInput, LoginResponse};
 pub use entity::{apply_schema, register_schema, sync_schema};
-pub use flystem_seaorm_core::{
-    AppendEntity, BaseEntity, CreatedAt, CreatedBy, LinkEntity, TimestampedEntity, UpdatedAt,
-    UpdatedBy, Versioned,
-};
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use chrono::Utc;

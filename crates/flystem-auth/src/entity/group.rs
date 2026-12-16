@@ -1,5 +1,5 @@
 use sea_orm::entity::prelude::*;
-use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, soft_delete::SoftDelete};
+use crate::{DisplayName, Enabled, Hierarchy, SoftDelete};
 
 /// 用户组实体：RBAC 分组。用户可归属多个组（user_groups），组绑定多个角色（group_roles）；
 /// 最终权限 = 用户直接角色（user_roles） ∪ 所属各组角色（group_roles）扁平化去重。

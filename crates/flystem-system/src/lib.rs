@@ -1,6 +1,7 @@
 //! 后台通用系统模块（数据字典 / 动态系统配置 / 操作审计 / 树形菜单 / 站内公告），
 //! 通过 Cargo feature 按需裁剪，兼容 PostgreSQL / SQLite / MySQL。
 
+pub mod cache;
 pub mod config;
 pub mod entity;
 pub mod permissions;

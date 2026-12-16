@@ -1,16 +1,19 @@
 //! Axum 0.8 通用基础设施与领域路由适配层。
 //!
-//! - [`config::ServerConfig`]：HTTP 服务配置段。
-//! - [`error::ApiError`]：统一 JSON 错误响应（`{ "error": "..." }`），支持 `DbErr` / `AuthError` / `StorageError` / `SystemError` 自动转换。
+//! - [`config::ServerConfig`]：HTTP 服务配置段（含 CORS / 限流 / 幂等 TTL）。
+//! - [`error::ApiError`]：统一 JSON 错误响应（`{ "error": "..." }`）。
 //! - [`pagination::PageQuery`] / [`pagination::PageResponse`]：通用分页参数与响应体。
-//! - [`auth`]（`auth` feature）：`AuthState`、`HasAuthState`、`CurrentUser`、`OptionalActor` 与 `auth::router()`。
-//! - [`storage`]（`storage` feature）：`HasStorageState` 与 `storage::router()`（multipart 上传、下载、预签名、保留策略、GC）。
-//! - [`system`]（`system` feature）：`SystemState`、`HasSystemState`、`system::router()` 与 `audit_middleware`。
-//! - [`spa`]（`static-files` feature）：单进程前端静态产物托管与 SPA `index.html` fallback。
+//! - [`server`]：优雅停机、`X-Request-Id` 中间件、`/healthz` & `/readyz` 探针与可配置 CORS。
+//! - [`rate_limit`]：轻量级内存滑窗每 IP 限流器与中间件。
+//! - [`idempotency`]：基于 `Idempotency-Key` 的防重复提交中间件（进行中 409 拦截 + 已完成响应重放）。
+//! - [`auth`] / [`storage`] / [`system`] / [`spa`]：开箱即用领域路由与静态托管。
 
 pub mod config;
 pub mod error;
+pub mod idempotency;
 pub mod pagination;
+pub mod rate_limit;
+pub mod server;
 
 #[cfg(feature = "auth")]
 pub mod auth;
@@ -26,4 +29,9 @@ pub mod system;
 
 pub use config::ServerConfig;
 pub use error::ApiError;
+pub use idempotency::{idempotency_middleware, IdempotencyStore};
 pub use pagination::{PageQuery, PageResponse};
+pub use rate_limit::{rate_limit_middleware, RateLimiter};
+pub use server::{
+    build_cors_layer, health_router, request_id_middleware, serve_with_graceful_shutdown,
+};

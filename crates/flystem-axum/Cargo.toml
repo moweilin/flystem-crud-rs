@@ -7,7 +7,7 @@ license.workspace = true
 [features]
 default = ["auth", "static-files", "storage", "system"]
 auth = ["dep:flystem-auth"]
-static-files = ["dep:tower-http"]
+static-files = []
 storage = ["auth", "dep:flystem-storage", "axum/multipart"]
 system = ["auth", "dep:flystem-system"]
 
@@ -17,7 +17,8 @@ bytes.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tower-http = { workspace = true, optional = true }
+tokio = { version = "1", features = ["net", "signal"] }
+tower-http.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 flystem-auth = { path = "../flystem-auth", optional = true }

@@ -1,5 +1,5 @@
 use sea_orm::entity::prelude::*;
-use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, soft_delete::SoftDelete};
+use crate::{DisplayName, Enabled, Hierarchy, SoftDelete};
 
 /// 角色实体：权限码集合（jsonb 数组，`["*"]` 表示全部权限）。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]

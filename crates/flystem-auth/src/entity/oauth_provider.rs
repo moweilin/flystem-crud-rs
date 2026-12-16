@@ -1,5 +1,5 @@
 use sea_orm::entity::prelude::*;
-use crate::{display_name::DisplayName, enabled::Enabled, soft_delete::SoftDelete};
+use crate::{DisplayName, Enabled, SoftDelete};
 
 /// OAuth2 / OIDC 外部身份提供方实体。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]

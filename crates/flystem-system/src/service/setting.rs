@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -14,11 +16,22 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::cache::TtlCache;
 use crate::entity::setting;
 use crate::service::SystemError;
 
 const ENC_PREFIX: &str = "enc:v1:";
 const MASKED_VALUE: &str = "******";
+
+fn public_settings_cache() -> &'static TtlCache<BTreeMap<String, String>> {
+    static CACHE: OnceLock<TtlCache<BTreeMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| TtlCache::new(Duration::from_secs(60)))
+}
+
+/// 手动清空公开配置内存缓存（`upsert` 已自动触发）。
+pub fn invalidate_setting_cache() {
+    public_settings_cache().clear();
+}
 
 #[derive(Debug, Deserialize)]
 pub struct UpsertSettingInput {
@@ -103,16 +116,21 @@ pub async fn list_masked<C: ConnectionTrait>(
         .collect())
 }
 
-/// 获取所有前端公开可读配置（`is_public = true AND is_secret = false`）。
+/// 获取所有前端公开可读配置（`is_public = true AND is_secret = false`，带 60s 内存缓存）。
 pub async fn get_public_map<C: ConnectionTrait>(
     db: &C,
 ) -> Result<BTreeMap<String, String>, SystemError> {
+    if let Some(cached) = public_settings_cache().get("public") {
+        return Ok(cached);
+    }
     let rows = setting::Entity::find()
         .filter(setting::Column::IsPublic.eq(true))
         .filter(setting::Column::IsSecret.eq(false))
         .all(db)
         .await?;
-    Ok(rows.into_iter().map(|m| (m.key, m.value)).collect())
+    let map: BTreeMap<String, String> = rows.into_iter().map(|m| (m.key, m.value)).collect();
+    public_settings_cache().insert("public".to_string(), map.clone());
+    Ok(map)
 }
 
 /// 读取单个配置原始值（若为加密存储且提供了密钥则自动解密）。
@@ -211,5 +229,6 @@ pub async fn upsert<C: ConnectionTrait>(
     if saved.is_secret {
         saved.value = MASKED_VALUE.to_string();
     }
+    invalidate_setting_cache();
     Ok(saved)
 }

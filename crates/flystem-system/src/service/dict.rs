@@ -1,3 +1,6 @@
+use std::sync::OnceLock;
+use std::time::Duration;
+
 use chrono::Utc;
 use flystem_seaorm_core::crud::{next_version, not_deleted};
 use sea_orm::{
@@ -7,8 +10,25 @@ use sea_orm::{
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::cache::TtlCache;
 use crate::entity::{dict_item, dict_type};
 use crate::service::SystemError;
+
+fn dict_items_cache() -> &'static TtlCache<Vec<dict_item::Model>> {
+    static CACHE: OnceLock<TtlCache<Vec<dict_item::Model>>> = OnceLock::new();
+    CACHE.get_or_init(|| TtlCache::new(Duration::from_secs(60)))
+}
+
+/// 手动清空字典项内存缓存（写操作已自动触发）。
+pub fn invalidate_dict_cache(type_code: Option<&str>) {
+    match type_code {
+        Some(code) => {
+            dict_items_cache().invalidate(&format!("{code}:1"));
+            dict_items_cache().invalidate(&format!("{code}:0"));
+        }
+        None => dict_items_cache().clear(),
+    }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct CreateDictTypeInput {
@@ -92,7 +112,9 @@ pub async fn create_type<C: ConnectionTrait>(
         updated_by: Set(actor_id),
         version: Set(1),
     };
-    Ok(active.insert(db).await?)
+    let created = active.insert(db).await?;
+    invalidate_dict_cache(Some(&created.code));
+    Ok(created)
 }
 
 pub async fn update_type<C: ConnectionTrait>(
@@ -120,7 +142,9 @@ pub async fn update_type<C: ConnectionTrait>(
     active.updated_at = Set(Utc::now());
     active.updated_by = Set(actor_id);
     active.version = Set(next_ver);
-    Ok(active.update(db).await?)
+    let updated = active.update(db).await?;
+    invalidate_dict_cache(Some(&updated.code));
+    Ok(updated)
 }
 
 pub async fn soft_delete_type<C: ConnectionTrait>(
@@ -149,6 +173,10 @@ pub async fn list_items_by_type<C: ConnectionTrait>(
     type_code: &str,
     only_enabled: bool,
 ) -> Result<Vec<dict_item::Model>, SystemError> {
+    let cache_key = format!("{type_code}:{}", u8::from(only_enabled));
+    if let Some(cached) = dict_items_cache().get(&cache_key) {
+        return Ok(cached);
+    }
     let mut q = dict_item::Entity::find()
         .filter(dict_item::Column::TypeCode.eq(type_code))
         .filter(not_deleted(dict_item::Column::DeletedAt))
@@ -157,7 +185,9 @@ pub async fn list_items_by_type<C: ConnectionTrait>(
     if only_enabled {
         q = q.filter(dict_item::Column::Enabled.eq(true));
     }
-    Ok(q.all(db).await?)
+    let rows = q.all(db).await?;
+    dict_items_cache().insert(cache_key, rows.clone());
+    Ok(rows)
 }
 
 pub async fn create_item<C: ConnectionTrait>(
@@ -192,7 +222,9 @@ pub async fn create_item<C: ConnectionTrait>(
         updated_by: Set(actor_id),
         version: Set(1),
     };
-    Ok(active.insert(db).await?)
+    let created = active.insert(db).await?;
+    invalidate_dict_cache(Some(&created.type_code));
+    Ok(created)
 }
 
 pub async fn update_item<C: ConnectionTrait>(
@@ -235,7 +267,9 @@ pub async fn update_item<C: ConnectionTrait>(
     active.updated_at = Set(Utc::now());
     active.updated_by = Set(actor_id);
     active.version = Set(next_ver);
-    Ok(active.update(db).await?)
+    let updated = active.update(db).await?;
+    invalidate_dict_cache(Some(&updated.type_code));
+    Ok(updated)
 }
 
 pub async fn soft_delete_item<C: ConnectionTrait>(
@@ -248,6 +282,7 @@ pub async fn soft_delete_item<C: ConnectionTrait>(
         .one(db)
         .await?
         .ok_or_else(|| SystemError::NotFound(id.to_string()))?;
+    let type_code = model.type_code.clone();
     let now = Utc::now();
     let next_ver = next_version(model.version);
     let mut active: dict_item::ActiveModel = model.into();
@@ -256,5 +291,6 @@ pub async fn soft_delete_item<C: ConnectionTrait>(
     active.updated_by = Set(actor_id);
     active.version = Set(next_ver);
     active.update(db).await?;
+    invalidate_dict_cache(Some(&type_code));
     Ok(())
 }
