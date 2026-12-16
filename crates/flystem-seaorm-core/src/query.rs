@@ -240,8 +240,8 @@ pub struct QueryFieldMeta {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct QueryMeta {
-    pub entity: String,
-    pub label: String,
+    pub domain: String,
+    pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
     pub fields: Vec<QueryFieldMeta>,
@@ -860,8 +860,8 @@ mod tests {
     #[test]
     fn hides_tenant_field_for_non_admin_and_omits_false_flag() {
         let meta = QueryMeta {
-            entity: "book".to_string(),
-            label: "图书".to_string(),
+            domain: "book".to_string(),
+            display_name: "图书".to_string(),
             route: Some("/api/book".to_string()),
             fields: vec![
                 QueryFieldDef::new("title", Column::Title, FieldKind::String).to_meta(),

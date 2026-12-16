@@ -84,8 +84,8 @@ impl ::flystem_seaorm_core::query::QueryFieldResolver<entity::Column> for QueryR
 }
 pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
     ::flystem_seaorm_core::query::QueryMeta {
-        entity: "book".to_string(),
-        label: "图书".to_string(),
+        domain: "book".to_string(),
+        display_name: "图书".to_string(),
         route: Some("/book".to_string()),
         fields: QueryField::ALL
             .iter()

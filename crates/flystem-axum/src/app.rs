@@ -313,7 +313,7 @@ impl FlystemApp {
         }
         for reg in registry::registered_entities() {
             let full_route = registry::join_route(&prefix, reg.route);
-            tracing::info!("  Registered CRUD  : {base_url}{full_route} ({})", reg.entity);
+            tracing::info!("  Registered CRUD  : {base_url}{full_route} ({})", reg.domain);
         }
 
         serve_with_graceful_shutdown(app, &self.config.server).await?;

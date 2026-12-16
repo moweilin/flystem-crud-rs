@@ -16,9 +16,9 @@ pub use inventory;
 
 /// 单个实体的自注册描述符。
 pub struct CrudRegistration {
-    /// 实体逻辑名（如 `"book"`）
-    pub entity: &'static str,
-    /// 完整挂载路径（如 `"/api/books"`）
+    /// 领域唯一标识（如 `"book"`）
+    pub domain: &'static str,
+    /// 相对挂载路径（如 `"/book"`）
     pub route: &'static str,
     /// 读权限码（如 `Some("couplet:book:read")`），用于聚合 `_meta` 过滤
     pub read_perm: Option<&'static str>,
@@ -35,14 +35,14 @@ pub struct CrudRegistration {
 
 impl CrudRegistration {
     pub const fn new(
-        entity: &'static str,
+        domain: &'static str,
         route: &'static str,
         read_perm: Option<&'static str>,
         router_fn: fn() -> Router<AuthState>,
         meta_fn: fn() -> QueryMeta,
     ) -> Self {
         Self {
-            entity,
+            domain,
             route,
             read_perm,
             router_fn,
@@ -84,10 +84,10 @@ pub async fn sync_registered_schemas(db: &DatabaseConnection) -> Result<(), DbEr
     Ok(())
 }
 
-/// 收集所有已自注册的实体列表（按 `entity` 字典序排序，输出稳定）。
+/// 收集所有已自注册的领域列表（按 `domain` 字典序排序，输出稳定）。
 pub fn registered_entities() -> Vec<&'static CrudRegistration> {
     let mut items: Vec<&'static CrudRegistration> = inventory::iter::<CrudRegistration>().collect();
-    items.sort_by_key(|r| r.entity);
+    items.sort_by_key(|r| r.domain);
     items
 }
 
