@@ -189,12 +189,14 @@ pub struct QueryFieldMeta {
     pub operators: Vec<QueryOp>,
 }
 
-/// `GET .../meta` 返回的实体查询元信息（与 `json-query.md` §12 形状一致）。
+/// `GET .../meta` 或聚合 `GET /api/_meta` 返回的实体查询元信息（与 `json-query.md` §12 形状一致）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueryMeta {
     pub entity: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
     pub fields: Vec<QueryFieldMeta>,
     pub relations: Vec<serde_json::Value>,
 }

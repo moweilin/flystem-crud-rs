@@ -12,7 +12,7 @@
 |---|---|
 | `JsonQuery` | `filter` + `sort`（`POST .../count`、`POST .../exists`） |
 | `PageJsonQuery` | `filter` + `sort` + `page`（`POST .../page`、`POST .../list`） |
-| `QueryMeta` | `GET .../meta` 返回字段名、类型、列名、租户标记与允许操作符白名单 |
+| `QueryMeta` | `GET .../_meta` 或聚合 `GET /api/_meta` 返回字段名、类型、列名、路由、租户标记与允许操作符白名单 |
 
 ---
 
@@ -87,7 +87,8 @@
 | 列表查询 | `POST /api/templates/list` | `"list_query"` | `PageJsonQuery` | `Vec<Model>` |
 | 计数 | `POST /api/templates/count` | `"count"` | `JsonQuery` | `u64` |
 | 存在性 | `POST /api/templates/exists` | `"exists"` | `JsonQuery` | `bool` |
-| 查询元信息 | `GET /api/templates/meta` | `"meta"` | 无 | `QueryMeta` |
+| 单实体元信息 | `GET /api/templates/_meta` | `"meta"` | 无 | `QueryMeta` |
+| 聚合元信息 | `GET /api/_meta`（可用 `--meta-route` 覆盖） | `entity="*"`, `action="meta"` | 无 | `Vec<QueryMeta>`（Axum 侧按当前用户 `:read` 权限自动过滤） |
 | 兼容旧分页 | `GET /api/templates?page=1&page_size=20` | `"list"` | Query 参数 | `PagedList<Model>` |
 
 ---

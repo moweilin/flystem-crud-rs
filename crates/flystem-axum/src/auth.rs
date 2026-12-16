@@ -106,6 +106,35 @@ where
     }
 }
 
+/// 可选认证用户提取器（不强制 401，适用于聚合 `GET /api/_meta` 按权限过滤可见实体）。
+#[derive(Debug, Clone)]
+pub struct OptionalUser(pub Option<AuthUser>);
+
+impl OptionalUser {
+    pub fn has_permission(&self, perm: &str) -> bool {
+        self.0.as_ref().is_some_and(|u| u.has_permission(perm))
+    }
+}
+
+impl<S> FromRequestParts<S> for OptionalUser
+where
+    S: HasAuthState + Send + Sync,
+{
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let auth = state.auth_state();
+        if let Some(token) = extract_bearer_token(&parts.headers) {
+            if let Ok(Some(user)) =
+                service::authenticate_token(&auth.db, &auth.policy, token).await
+            {
+                return Ok(Self(Some(user)));
+            }
+        }
+        Ok(Self(None))
+    }
+}
+
 /// 可选/可配置操作人 ID 提取器：
 /// - `auth_required == true` 时等价于强认证并返回 `Some(user.id)`；
 /// - `auth_required == false` 时若带有效 Bearer 令牌则返回 `Some(user.id)` 写入审计列，否则返回 `None`。
