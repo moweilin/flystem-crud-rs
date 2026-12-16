@@ -29,20 +29,20 @@ fn default_sort_dir() -> String {
     "asc".to_string()
 }
 
-/// 分页参数（兼容 `currentPage`/`pageSize` 与 `page`/`page_size`）。
+/// 分页参数（Rust 侧统一 `snake_case`：`page` / `page_size`，同时兼容反序列化 `currentPage` / `pageSize`）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct QueryPage {
     #[serde(
-        rename = "currentPage",
+        rename = "page",
         alias = "current_page",
-        alias = "page",
+        alias = "currentPage",
         default = "default_current_page"
     )]
     pub current_page: u64,
     #[serde(
-        rename = "pageSize",
-        alias = "page_size",
+        rename = "page_size",
+        alias = "pageSize",
         default = "default_page_size"
     )]
     pub page_size: u64,
@@ -220,10 +220,9 @@ impl FieldKind {
     }
 }
 
-/// `GET .../meta` 返回的单字段元信息。
+/// `GET .../_meta` 返回的单字段元信息（统一 `snake_case`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
 pub struct QueryFieldMeta {
     pub name: String,
     #[serde(rename = "type")]
@@ -233,10 +232,9 @@ pub struct QueryFieldMeta {
     pub operators: Vec<QueryOp>,
 }
 
-/// `GET .../meta` 或聚合 `GET /api/_meta` 返回的实体查询元信息（与 `json-query.md` §12 形状一致）。
+/// `GET .../_meta` 或聚合 `GET /api/_meta` 返回的实体查询元信息（统一 `snake_case`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
 pub struct QueryMeta {
     pub entity: String,
     pub label: String,
@@ -254,12 +252,10 @@ pub struct QueryFieldBinding<C: ColumnTrait> {
     pub tenant_field: bool,
 }
 
-/// 单个可查询字段的编译期描述符（直接绑定 SeaORM `Column`、类型族、JSON 名与列名，
-/// 兼具流式 `FilterNode` / `SortSpec` 构造能力）。
+/// 单个可查询字段的编译期描述符（统一 `snake_case`，直接绑定 SeaORM `Column` 与流式 `FilterNode` / `SortSpec` 构造器）。
 #[derive(Debug, Clone, Copy)]
 pub struct QueryFieldDef<C: ColumnTrait> {
     pub name: &'static str,
-    pub column_name: &'static str,
     pub field_type: &'static str,
     pub column: C,
     pub kind: FieldKind,
@@ -269,14 +265,12 @@ pub struct QueryFieldDef<C: ColumnTrait> {
 impl<C: ColumnTrait> QueryFieldDef<C> {
     pub const fn new(
         name: &'static str,
-        column_name: &'static str,
         field_type: &'static str,
         column: C,
         kind: FieldKind,
     ) -> Self {
         Self {
             name,
-            column_name,
             field_type,
             column,
             kind,
@@ -290,7 +284,7 @@ impl<C: ColumnTrait> QueryFieldDef<C> {
     }
 
     pub fn matches_name(self, input: &str) -> bool {
-        input == self.name || input == self.column_name
+        input == self.name
     }
 
     pub const fn to_binding(self) -> QueryFieldBinding<C> {
@@ -305,7 +299,7 @@ impl<C: ColumnTrait> QueryFieldDef<C> {
         QueryFieldMeta {
             name: self.name.to_string(),
             field_type: self.field_type.to_string(),
-            column: self.column_name.to_string(),
+            column: self.name.to_string(),
             tenant_field: self.tenant_field,
             operators: self.kind.allowed_ops().to_vec(),
         }
