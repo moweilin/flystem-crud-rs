@@ -150,6 +150,27 @@ fn handle_auto_meta(user: OptionalUser, route_prefix: &str) -> Json<Vec<QueryMet
     Json(items)
 }
 
+#[cfg(feature = "openapi")]
+#[utoipa::path(
+    get,
+    path = "/_meta",
+    tag = "_meta",
+    responses(
+        (status = 200, description = "聚合实体查询元信息列表", body = [QueryMeta])
+    )
+)]
+#[allow(dead_code)]
+fn auto_meta_openapi_stub() {}
+
+#[cfg(feature = "openapi")]
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    tags((name = "_meta", description = "实体查询元信息")),
+    paths(auto_meta_openapi_stub),
+    components(schemas(QueryMeta))
+)]
+struct AutoMetaApiDoc;
+
 /// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档，动态拼接运行期 `route_prefix` 并附加 `bearer_auth` 安全方案。
 #[cfg(feature = "openapi")]
 pub fn auto_openapi(route_prefix: &str) -> utoipa::openapi::OpenApi {
@@ -164,6 +185,8 @@ pub fn auto_openapi(route_prefix: &str) -> utoipa::openapi::OpenApi {
                 .build(),
         )
         .build();
+
+    doc.merge(<AutoMetaApiDoc as utoipa::OpenApi>::openapi());
 
     for reg in registered_entities() {
         if let Some(f) = reg.openapi_fn {
