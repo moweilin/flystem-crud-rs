@@ -5,12 +5,15 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-default = ["auth", "static-files"]
+default = ["auth", "static-files", "storage", "system"]
 auth = ["dep:flystem-auth"]
 static-files = ["dep:tower-http"]
+storage = ["auth", "dep:flystem-storage", "axum/multipart"]
+system = ["auth", "dep:flystem-system"]
 
 [dependencies]
 axum.workspace = true
+bytes.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -18,3 +21,6 @@ tower-http = { workspace = true, optional = true }
 tracing.workspace = true
 uuid.workspace = true
 flystem-auth = { path = "../flystem-auth", optional = true }
+flystem-seaorm-core = { path = "../flystem-seaorm-core" }
+flystem-storage = { path = "../flystem-storage", optional = true }
+flystem-system = { path = "../flystem-system", optional = true }

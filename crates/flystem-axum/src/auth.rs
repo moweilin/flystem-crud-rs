@@ -69,6 +69,17 @@ pub fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
 #[derive(Debug, Clone)]
 pub struct CurrentUser(pub AuthUser);
 
+impl CurrentUser {
+    /// 断言当前用户拥有指定权限码（`admin` / `*` 自动放行），否则返回 `403 Forbidden`。
+    pub fn require_permission(&self, perm: &str) -> Result<(), ApiError> {
+        if self.0.has_permission(perm) {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(format!("缺少权限 `{perm}`")))
+        }
+    }
+}
+
 impl<S> FromRequestParts<S> for CurrentUser
 where
     S: HasAuthState + Send + Sync,

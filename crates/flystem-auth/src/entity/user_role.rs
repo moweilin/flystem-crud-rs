@@ -1,9 +1,7 @@
 use sea_orm::entity::prelude::*;
 
 /// 用户↔角色关联（多对多连接表，复合主键 user_id+role_id；仅记录创建审计）。
-#[flystem_seaorm_macros::base_model(skip(updated_at, updated_by, version))]
-#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
-#[sea_orm::model]
+#[flystem_seaorm_macros::entity(extends(LinkEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "user_roles")]
 pub struct Model {

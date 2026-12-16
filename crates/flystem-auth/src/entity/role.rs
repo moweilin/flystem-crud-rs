@@ -2,9 +2,7 @@ use sea_orm::entity::prelude::*;
 use crate::{display_name::DisplayName, enabled::Enabled, hierarchy::Hierarchy, soft_delete::SoftDelete};
 
 /// 角色实体：权限码集合（jsonb 数组，`["*"]` 表示全部权限）。
-#[flystem_seaorm_macros::base_model]
-#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
-#[sea_orm::model]
+#[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "roles")]
 pub struct Model {

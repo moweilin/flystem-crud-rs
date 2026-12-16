@@ -2,9 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 会话实体：服务端会话令牌哈希（text 主键），含滑动/绝对过期与审计信息。
 /// 热路径（PgSession 读写）走裸 sqlx，此实体供类型安全 CRUD。
-#[flystem_seaorm_macros::base_model(skip(created_by, updated_at, updated_by, version))]
-#[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
-#[sea_orm::model]
+#[flystem_seaorm_macros::entity(extends(AppendEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "sessions")]
 pub struct Model {

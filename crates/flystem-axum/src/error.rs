@@ -70,3 +70,33 @@ impl From<flystem_auth::AuthError> for ApiError {
         }
     }
 }
+
+#[cfg(feature = "storage")]
+impl From<flystem_storage::StorageError> for ApiError {
+    fn from(err: flystem_storage::StorageError) -> Self {
+        use flystem_storage::StorageError;
+        match err {
+            StorageError::BadRequest(m) => Self::bad_request(m),
+            StorageError::NotFound(m) => Self::not_found(m),
+            StorageError::TooLarge(max) => Self::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!("文件大小超出限制（最大 {max} 字节）"),
+            ),
+            StorageError::Unsupported(m) => Self::bad_request(m),
+            other => Self::internal(other.to_string()),
+        }
+    }
+}
+
+#[cfg(feature = "system")]
+impl From<flystem_system::SystemError> for ApiError {
+    fn from(err: flystem_system::SystemError) -> Self {
+        use flystem_system::SystemError;
+        match err {
+            SystemError::BadRequest(m) => Self::bad_request(m),
+            SystemError::NotFound(m) => Self::not_found(m),
+            SystemError::Conflict(m) => Self::conflict(m),
+            other => Self::internal(other.to_string()),
+        }
+    }
+}

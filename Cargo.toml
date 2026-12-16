@@ -9,7 +9,12 @@ rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
+aes-gcm = "0.10"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "query"] }
+base64 = "0.22"
+bytes = "1"
+futures-util = "0.3"
+object_store = { version = "0.12", default-features = false }
 sea-orm = { version = "2.0.4", features = ["macros", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync"] }
 sha2 = "0.10"
 toml = "0.8"

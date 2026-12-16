@@ -4,5 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["crud"]
+crud = ["dep:sea-orm"]
+
 [dependencies]
+sea-orm = { workspace = true, optional = true }
 serde.workspace = true
+thiserror.workspace = true

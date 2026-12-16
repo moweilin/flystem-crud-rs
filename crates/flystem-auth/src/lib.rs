@@ -16,7 +16,10 @@ pub use hierarchy::Hierarchy;
 pub use policy::{AuthSecurityPolicy, validate_password};
 pub use service::{AuthError, AuthUser, CreateUserInput, LoginResponse};
 pub use entity::{apply_schema, register_schema, sync_schema};
-pub use flystem_seaorm_core::{BaseModel, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, Versioned};
+pub use flystem_seaorm_core::{
+    AppendEntity, BaseEntity, CreatedAt, CreatedBy, LinkEntity, TimestampedEntity, UpdatedAt,
+    UpdatedBy, Versioned,
+};
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use chrono::Utc;
@@ -197,10 +200,10 @@ mod tests {
     #[test]
     fn base_model_trait_impl() {
         // 完整模型自动满足 BaseModel；裁剪模型满足对应子集 trait
-        fn assert_base<T: flystem_seaorm_core::BaseModel>() {}
-        fn assert_link<T: flystem_seaorm_core::CreatedAt + flystem_seaorm_core::CreatedBy>() {}
-        fn assert_perm<T: flystem_seaorm_core::CreatedAt + flystem_seaorm_core::UpdatedAt>() {}
-        fn assert_append<T: flystem_seaorm_core::CreatedAt>() {}
+        fn assert_base<T: flystem_seaorm_core::BaseEntity>() {}
+        fn assert_link<T: flystem_seaorm_core::LinkEntity>() {}
+        fn assert_perm<T: flystem_seaorm_core::TimestampedEntity>() {}
+        fn assert_append<T: flystem_seaorm_core::AppendEntity>() {}
 
         assert_base::<crate::entity::user::Model>();
         assert_base::<crate::entity::role::Model>();
@@ -415,9 +418,16 @@ mod prefix_attr_tests {
     use sea_orm::entity::prelude::*;
     use sea_orm::EntityName;
 
-    #[flystem_seaorm_macros::base_model(skip(created_by, updated_by, version))]
-    #[flystem_seaorm_macros::table_prefix(env = "FLYSTEM_AUTH_TABLE_PREFIX")]
-    #[sea_orm::model]
+    #[flystem_seaorm_macros::entity_base]
+    pub struct CustomTenantBase {
+        #[sea_orm(indexed)]
+        pub tenant_id: String,
+    }
+
+    #[flystem_seaorm_macros::entity(
+        extends(TimestampedEntity, CustomTenantBase),
+        prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX"
+    )]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "widget", schema_name = "myschema", comment = "测试表")]
     pub struct Model {
@@ -428,10 +438,10 @@ mod prefix_attr_tests {
     impl ActiveModelBehavior for ActiveModel {}
 
     #[test]
-    fn forwards_schema_and_comment() {
+    fn forwards_schema_and_comment_and_custom_entity_base() {
         assert_eq!(Entity.schema_name(), Some("myschema"));
         assert_eq!(Entity.comment(), Some("测试表"));
         assert!(Entity.table_name().ends_with("widget"));
-        let _ = [Column::CreatedAt, Column::UpdatedAt];
+        let _ = [Column::CreatedAt, Column::UpdatedAt, Column::TenantId];
     }
 }

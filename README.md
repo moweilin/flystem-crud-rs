@@ -4,11 +4,13 @@ Entity-First SeaORM core traits, proc-macros, and auth entities extracted for sh
 
 ## Crates
 
-- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`) + `DatabaseConfig`.
-- `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
-- `crates/flystem-auth`: Entity-First auth entities + Argon2id hashing, `AuthConfig`/`AuthSecurityPolicy` & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
-- `crates/flystem-axum`: Axum 0.8 adapters (`ServerConfig`, `ApiError`, `PageQuery`/`PageResponse`, `AuthState`/`HasAuthState`, `CurrentUser`/`OptionalActor` extractors, drop-in `auth::router()`, and optional `spa` static-files fallback).
+- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`BaseEntity`, `LinkEntity`, `TimestampedEntity`, `AppendEntity`, `CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`), `DatabaseConfig`, and generic CRUD helpers (`crud::paginate_select`, `not_deleted`, optimistic-locking).
+- `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[entity_base]`, `#[entity(extends(...), prefix_env = "...")]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
 - `crates/flystem-config`: Lightweight generic TOML config loader (`load_toml_file`, `load_or_default`, `DEFAULT_CONFIG_ENV`) with `defaults < config.toml < env` precedence (each module defines its own `*Config` struct).
+- `crates/flystem-auth`: Entity-First auth entities + Argon2id hashing, `AuthConfig`/`AuthSecurityPolicy` & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
+- `crates/flystem-storage`: Unified Local & S3-compatible object storage (`object_store`), `sys_files` / `sys_file_refs` reference tracking (`FileRefOwner`, `save_with_refs`, `delete_with_refs`), `RetentionPolicy` (`auto_gc` / `permanent`), race-safe GC, and `StorageConfig`.
+- `crates/flystem-system`: Common admin-backend modules (`dict`, `setting` with optional AES-256-GCM encryption & API masking, `audit`, `menu`, `notice`, plus `seed_builtin_permissions` and `SystemConfig`), individually feature-gated.
+- `crates/flystem-axum`: Axum 0.8 adapters (`ServerConfig`, `ApiError`, `PageQuery`/`PageResponse`, `auth`, `storage`, `system`, `audit_middleware`, and `spa` static-files fallback).
 
 ## 集成方式
 

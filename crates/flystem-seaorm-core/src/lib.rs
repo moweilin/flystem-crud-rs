@@ -1,6 +1,10 @@
-//! SeaORM 实体的共享 trait/类型与数据库配置（与 `flystem-seaorm-macros` 配对——proc-macro crate 不能导出普通 item）。
+//! SeaORM 实体的共享 trait、数据库配置与通用 CRUD 工具
+//! （与 `flystem-seaorm-macros` 配对——proc-macro crate 不能导出普通 item）。
 
 pub mod config;
+#[cfg(feature = "crud")]
+pub mod crud;
+
 pub use config::DatabaseConfig;
 
 /// 创建时间能力（对应 `created_at` 列）。
@@ -41,9 +45,9 @@ pub trait Versioned {
     fn version(&self) -> i32;
 }
 
-/// 完整基础模型能力：同时具备审计四列（创建/更新时间与人）+ 乐观锁版本。
-/// 由 `#[seaorm_macros::base_model]`（未跳过任何字段时）自动通过 blanket impl 满足。
-pub trait BaseModel:
+/// 完整基础实体能力：审计四列（创建/更新时间与人）+ 乐观锁版本。
+/// 对应 `#[flystem_seaorm_macros::entity(extends(BaseEntity))]`。
+pub trait BaseEntity:
     CreatedAt
     + CreatedBy
     + UpdatedAt<Time = <Self as CreatedAt>::Time>
@@ -52,7 +56,7 @@ pub trait BaseModel:
 {
 }
 
-impl<T> BaseModel for T where
+impl<T> BaseEntity for T where
     T: CreatedAt
         + CreatedBy
         + UpdatedAt<Time = <T as CreatedAt>::Time>
@@ -60,3 +64,18 @@ impl<T> BaseModel for T where
         + Versioned
 {
 }
+
+/// 多对多关联实体能力：创建审计两列（`created_at` + `created_by`）。
+/// 对应 `#[flystem_seaorm_macros::entity(extends(LinkEntity))]`。
+pub trait LinkEntity: CreatedAt + CreatedBy {}
+impl<T> LinkEntity for T where T: CreatedAt + CreatedBy {}
+
+/// 时间戳实体能力：`created_at` + `updated_at`。
+/// 对应 `#[flystem_seaorm_macros::entity(extends(TimestampedEntity))]`。
+pub trait TimestampedEntity: CreatedAt + UpdatedAt<Time = <Self as CreatedAt>::Time> {}
+impl<T> TimestampedEntity for T where T: CreatedAt + UpdatedAt<Time = <T as CreatedAt>::Time> {}
+
+/// 追加写实体能力：仅 `created_at`（日志/会话/已读记录等）。
+/// 对应 `#[flystem_seaorm_macros::entity(extends(AppendEntity))]`。
+pub trait AppendEntity: CreatedAt {}
+impl<T> AppendEntity for T where T: CreatedAt {}
