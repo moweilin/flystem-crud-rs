@@ -71,14 +71,14 @@ pub struct GeneratedApiDoc;
 pub fn generated_openapi() -> ::utoipa::openapi::OpenApi {
     <GeneratedApiDoc as ::utoipa::OpenApi>::openapi()
 }
-/// 挂载默认 Swagger UI（`/api/_docs`）与 OpenAPI JSON（`/api/_openapi.json`）。
+/// 挂载 Swagger UI（`/_docs`）与 OpenAPI JSON（`/_openapi.json`）相对路由（可按需 `.nest(&route_prefix, ...)`）。
 pub fn swagger_router<S>() -> ::axum::Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {
     ::flystem_axum::openapi::swagger_router(
-        "/api/_docs",
-        "/api/_openapi.json",
+        "/_docs",
+        "/_openapi.json",
         generated_openapi(),
     )
 }
