@@ -60,11 +60,6 @@ impl QueryField {
         entity::Column::UpdatedBy,
         ::flystem_seaorm_core::query::FieldKind::Uuid,
     );
-    pub const VERSION: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
-        "version",
-        entity::Column::Version,
-        ::flystem_seaorm_core::query::FieldKind::Int,
-    );
     pub const ALL: &'static [::flystem_seaorm_core::query::QueryFieldDef<
         entity::Column,
     >] = &[
@@ -77,7 +72,6 @@ impl QueryField {
         Self::CREATED_BY,
         Self::UPDATED_AT,
         Self::UPDATED_BY,
-        Self::VERSION,
     ];
 }
 pub struct QueryResolver;
