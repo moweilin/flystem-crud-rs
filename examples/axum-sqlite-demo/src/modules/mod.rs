@@ -35,6 +35,7 @@ use ::flystem_axum::openapi::BearerSecurityAddon;
 /// 可通过 `generated_openapi()` 与业务手写 `OpenApi` 合并，或直接调用 `swagger_router()` 挂载 Swagger UI。
 #[derive(::utoipa::OpenApi)]
 #[openapi(
+    tags((name = "book", description = "图书")),
     paths(
         book::handler::handle_list,
         book::handler::handle_query_page,
@@ -89,6 +90,6 @@ where
 {
     let mut router = ::axum::Router::<S>::new();
     router = router.route("/_meta", ::axum::routing::get(handle_generated_meta));
-    router = router.nest("/books", book::handler::router::<S>());
+    router = router.nest("/book", book::handler::router::<S>());
     router
 }

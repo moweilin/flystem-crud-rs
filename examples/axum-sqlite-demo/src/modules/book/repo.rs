@@ -90,8 +90,8 @@ impl ::flystem_seaorm_core::query::QueryFieldResolver<entity::Column> for QueryR
 pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
     ::flystem_seaorm_core::query::QueryMeta {
         entity: "book".to_string(),
-        label: "book".to_string(),
-        route: Some("/books".to_string()),
+        label: "图书".to_string(),
+        route: Some("/book".to_string()),
         fields: vec![
             ::flystem_seaorm_core::query::QueryFieldMeta { name : "id".to_string(),
             field_type : "Uuid".to_string(), column : "id".to_string(), tenant_field :
