@@ -22,9 +22,11 @@ serde_json.workspace = true
 tokio = { version = "1", features = ["net", "signal"] }
 tower-http.workspace = true
 tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = { workspace = true, optional = true }
 uuid.workspace = true
 flystem-auth = { path = "../flystem-auth", optional = true }
+flystem-config = { path = "../flystem-config" }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
 flystem-storage = { path = "../flystem-storage", optional = true }
 flystem-system = { path = "../flystem-system", optional = true }

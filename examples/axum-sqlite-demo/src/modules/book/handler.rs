@@ -273,6 +273,6 @@ pub fn entity_openapi() -> ::utoipa::openapi::OpenApi {
 }
 ::flystem_axum::registry::inventory::submit! {
     ::flystem_axum::registry::CrudRegistration::new("book", "/api/books", None, router::
-    < ::flystem_axum::auth::AuthState >, super::repo::query_meta,)
-    .with_openapi(entity_openapi)
+    < ::flystem_axum::auth::AuthState >, super::repo::query_meta,).with_schema(| sb | sb
+    .register(entity::Entity)).with_openapi(entity_openapi)
 }

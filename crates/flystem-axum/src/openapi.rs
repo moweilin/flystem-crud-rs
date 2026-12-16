@@ -37,8 +37,8 @@ impl Modify for BearerSecurityAddon {
 ///
 /// 可通过环境变量 `FLYSTEM_SWAGGER_UI_CDN` 覆盖前端资源地址（如内网静态目录 `/swagger-ui`）。
 pub fn swagger_router<S>(
-    docs_path: &'static str,
-    openapi_json_path: &'static str,
+    docs_path: &str,
+    openapi_json_path: &str,
     doc: utoipa::openapi::OpenApi,
 ) -> Router<S>
 where

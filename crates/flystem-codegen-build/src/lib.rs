@@ -109,7 +109,9 @@ pub fn run_with_dir(manifest_dir: &Path) {
 
 fn write_entry(out_dir: &Path, mod_rs_path: &Path) {
     let escaped = mod_rs_path.to_string_lossy().replace('\\', "/");
-    let content = format!("#[path = \"{escaped}\"]\nmod __crud;\npub use __crud::*;\n");
+    let content = format!(
+        "#[path = \"{escaped}\"]\nmod __crud;\n#[allow(unused_imports)]\npub use __crud::*;\n"
+    );
     let entry = out_dir.join("flystem_crud_entry.rs");
     if let Ok(existing) = std::fs::read_to_string(&entry) {
         if existing == content {

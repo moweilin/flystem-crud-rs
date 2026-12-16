@@ -8,6 +8,7 @@
 use axum::routing::get;
 use axum::{Json, Router};
 use flystem_seaorm_core::query::QueryMeta;
+use sea_orm::{DatabaseConnection, DbErr, schema::SchemaBuilder};
 
 use crate::auth::{AuthState, OptionalUser};
 
@@ -25,6 +26,8 @@ pub struct CrudRegistration {
     pub router_fn: fn() -> Router<AuthState>,
     /// 返回该实体的 [`QueryMeta`]
     pub meta_fn: fn() -> QueryMeta,
+    /// 可选：将该实体的 SeaORM `Entity` 注册到 `SchemaBuilder`，启动时自动建表
+    pub schema_fn: Option<fn(SchemaBuilder) -> SchemaBuilder>,
     /// 可选：返回该实体的 `utoipa::openapi::OpenApi` 片段
     #[cfg(feature = "openapi")]
     pub openapi_fn: Option<fn() -> utoipa::openapi::OpenApi>,
@@ -44,9 +47,15 @@ impl CrudRegistration {
             read_perm,
             router_fn,
             meta_fn,
+            schema_fn: None,
             #[cfg(feature = "openapi")]
             openapi_fn: None,
         }
+    }
+
+    pub const fn with_schema(mut self, schema_fn: fn(SchemaBuilder) -> SchemaBuilder) -> Self {
+        self.schema_fn = Some(schema_fn);
+        self
     }
 
     #[cfg(feature = "openapi")]
@@ -57,6 +66,23 @@ impl CrudRegistration {
 }
 
 inventory::collect!(CrudRegistration);
+
+/// 自动同步全部已自注册实体的数据库表结构（支持 PostgreSQL / SQLite / MySQL）。
+pub async fn sync_registered_schemas(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let regs = registered_entities();
+    let mut has_any = false;
+    let mut builder = db.get_schema_builder();
+    for reg in regs {
+        if let Some(register_fn) = reg.schema_fn {
+            builder = register_fn(builder);
+            has_any = true;
+        }
+    }
+    if has_any {
+        builder.apply(db).await?;
+    }
+    Ok(())
+}
 
 /// 收集所有已自注册的实体列表（按 `entity` 字典序排序，输出稳定）。
 pub fn registered_entities() -> Vec<&'static CrudRegistration> {
@@ -125,7 +151,7 @@ pub fn auto_openapi() -> utoipa::openapi::OpenApi {
 
 /// 自动挂载汇总后的 Swagger UI（如 `/api/_docs`）与 OpenAPI JSON（如 `/api/_openapi.json`）。
 #[cfg(feature = "openapi")]
-pub fn auto_swagger_router<S>(docs_path: &'static str, openapi_json_path: &'static str) -> Router<S>
+pub fn auto_swagger_router<S>(docs_path: &str, openapi_json_path: &str) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {

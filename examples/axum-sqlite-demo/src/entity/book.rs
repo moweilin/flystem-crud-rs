@@ -1,8 +1,8 @@
 use sea_orm::entity::prelude::*;
 
-/// 示例图书实体：无 `/api` 前缀（由全局 `flystem-crud.toml` 拼接 `route_prefix`），省略 `ops` 默认开启全部 9 项操作。
+/// 示例图书实体：仅需填写领域名 `"books"`，其余路由前缀、操作集、OpenAPI、数据库与服务端口均由配置文件驱动。
 #[flystem_seaorm_macros::entity(extends(BaseEntity))]
-#[flystem_crud(domain = "books")]
+#[flystem_crud("books")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize, utoipa::ToSchema)]
 #[sea_orm(table_name = "demo_books")]
 pub struct Model {
