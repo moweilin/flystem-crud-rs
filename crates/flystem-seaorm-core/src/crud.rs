@@ -69,6 +69,63 @@ where
     })
 }
 
+/// 框架无关的通用 CRUD 业务错误，供 `service` 层在 Axum 与 FFI 等多目标间复用。
+#[derive(Debug, Error)]
+pub enum CrudError {
+    #[error("{0}")]
+    BadRequest(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("数据库错误: {0}")]
+    Db(#[from] DbErr),
+    #[error("{0}")]
+    Internal(String),
+}
+
+impl CrudError {
+    pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self::BadRequest(msg.into())
+    }
+
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        Self::NotFound(msg.into())
+    }
+
+    pub fn conflict(msg: impl Into<String>) -> Self {
+        Self::Conflict(msg.into())
+    }
+
+    pub fn forbidden(msg: impl Into<String>) -> Self {
+        Self::Forbidden(msg.into())
+    }
+
+    pub fn internal(msg: impl Into<String>) -> Self {
+        Self::Internal(msg.into())
+    }
+
+    /// 跨语言统一错误码，供 FFI JSON 信封返回。
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::BadRequest(_) => "BAD_REQUEST",
+            Self::NotFound(_) => "NOT_FOUND",
+            Self::Conflict(_) => "CONFLICT",
+            Self::Forbidden(_) => "FORBIDDEN",
+            Self::Db(_) => "DB_ERROR",
+            Self::Internal(_) => "INTERNAL",
+        }
+    }
+}
+
+impl From<OptimisticLockError> for CrudError {
+    fn from(err: OptimisticLockError) -> Self {
+        Self::Conflict(err.to_string())
+    }
+}
+
 /// 乐观锁冲突错误。
 #[derive(Debug, Error)]
 #[error("数据已被其他请求修改（期望版本 {expected}，实际版本 {actual}），请刷新后重试")]

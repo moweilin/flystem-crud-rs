@@ -56,6 +56,20 @@ impl From<sea_orm::DbErr> for ApiError {
     }
 }
 
+impl From<flystem_seaorm_core::crud::CrudError> for ApiError {
+    fn from(err: flystem_seaorm_core::crud::CrudError) -> Self {
+        use flystem_seaorm_core::crud::CrudError;
+        match err {
+            CrudError::BadRequest(m) => Self::bad_request(m),
+            CrudError::NotFound(m) => Self::not_found(m),
+            CrudError::Conflict(m) => Self::conflict(m),
+            CrudError::Forbidden(m) => Self::forbidden(m),
+            CrudError::Db(e) => Self::internal(e.to_string()),
+            CrudError::Internal(m) => Self::internal(m),
+        }
+    }
+}
+
 #[cfg(feature = "auth")]
 impl From<flystem_auth::AuthError> for ApiError {
     fn from(err: flystem_auth::AuthError) -> Self {

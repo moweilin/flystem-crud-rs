@@ -1,6 +1,15 @@
 [workspace]
 resolver = "2"
-members = ["crates/*"]
+members = [
+    "crates/flystem-auth",
+    "crates/flystem-axum",
+    "crates/flystem-config",
+    "crates/flystem-seaorm-core",
+    "crates/flystem-seaorm-macros",
+    "crates/flystem-storage",
+    "crates/flystem-system",
+]
+exclude = ["crates/flystem-ffi"]
 
 [workspace.package]
 version = "0.1.0"
