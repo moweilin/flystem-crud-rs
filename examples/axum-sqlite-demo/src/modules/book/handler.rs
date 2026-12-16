@@ -46,7 +46,7 @@ where
         )
     )
 )]
-pub(crate) async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::extract::Query(page): ::axum::extract::Query<::flystem_axum::PageQuery>,
 ) -> Result<
@@ -74,7 +74,7 @@ pub(crate) async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
         )
     )
 )]
-pub(crate) async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
 ) -> Result<
@@ -93,7 +93,7 @@ pub(crate) async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
         (status = 200, description = "JsonQuery 条件列表", body = [entity::Model])
     )
 )]
-pub(crate) async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
 ) -> Result<::axum::Json<Vec<entity::Model>>, ::flystem_axum::ApiError> {
@@ -108,7 +108,7 @@ pub(crate) async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
     request_body = ::flystem_seaorm_core::query::JsonQuery,
     responses((status = 200, description = "条件命中计数", body = u64))
 )]
-pub(crate) async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
 ) -> Result<::axum::Json<u64>, ::flystem_axum::ApiError> {
@@ -122,7 +122,7 @@ pub(crate) async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
     request_body = ::flystem_seaorm_core::query::JsonQuery,
     responses((status = 200, description = "条件命中判断", body = bool))
 )]
-pub(crate) async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
 ) -> Result<::axum::Json<bool>, ::flystem_axum::ApiError> {
@@ -141,7 +141,7 @@ pub(crate) async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
         )
     )
 )]
-pub(crate) async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>() -> Result<
+async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>() -> Result<
     ::axum::Json<::flystem_seaorm_core::query::QueryMeta>,
     ::flystem_axum::ApiError,
 > {
@@ -154,7 +154,7 @@ pub(crate) async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>() -> Resu
     request_body = service::CreateDto,
     responses((status = 201, description = "创建成功", body = entity::Model))
 )]
-pub(crate) async fn handle_create<
+async fn handle_create<
     S: ::flystem_axum::auth::HasCrudState,
     H: service::Hooks + 'static,
 >(
@@ -180,7 +180,7 @@ pub(crate) async fn handle_create<
         (status = 404, description = "记录不存在")
     )
 )]
-pub(crate) async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
+async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
 ) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
@@ -198,7 +198,7 @@ pub(crate) async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
         (status = 404, description = "记录不存在")
     )
 )]
-pub(crate) async fn handle_update<
+async fn handle_update<
     S: ::flystem_axum::auth::HasCrudState,
     H: service::Hooks + 'static,
 >(
@@ -223,7 +223,7 @@ pub(crate) async fn handle_update<
         (status = 404, description = "记录不存在")
     )
 )]
-pub(crate) async fn handle_delete<
+async fn handle_delete<
     S: ::flystem_axum::auth::HasCrudState,
     H: service::Hooks + 'static,
 >(
@@ -269,8 +269,8 @@ pub(crate) async fn handle_delete<
         )
     )
 )]
-pub struct EntityApiDoc;
-pub fn entity_openapi() -> ::utoipa::openapi::OpenApi {
+struct EntityApiDoc;
+fn entity_openapi() -> ::utoipa::openapi::OpenApi {
     <EntityApiDoc as ::utoipa::OpenApi>::openapi()
 }
 ::flystem_axum::registry::inventory::submit! {
