@@ -23,7 +23,8 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 struct BuildCrudConfig {
-    entity_dir: String,
+    entity_dir: Option<String>,
+    entity_dirs: Vec<String>,
     out_dir: String,
     target: String,
     openapi: bool,
@@ -33,12 +34,28 @@ struct BuildCrudConfig {
 impl Default for BuildCrudConfig {
     fn default() -> Self {
         Self {
-            entity_dir: "src/entity".to_string(),
+            entity_dir: None,
+            entity_dirs: Vec::new(),
             out_dir: "src/modules".to_string(),
             target: "axum".to_string(),
             openapi: false,
             meta_route: None,
         }
+    }
+}
+
+impl BuildCrudConfig {
+    fn effective_entity_dirs(&self) -> Vec<String> {
+        if !self.entity_dirs.is_empty() {
+            return self.entity_dirs.clone();
+        }
+        if let Some(ref single) = self.entity_dir {
+            let trimmed = single.trim();
+            if !trimmed.is_empty() {
+                return vec![trimmed.to_string()];
+            }
+        }
+        vec!["src/entity".to_string()]
     }
 }
 
@@ -53,13 +70,14 @@ pub fn run() {
 /// 指定 crate 根目录执行代码生成调度。
 pub fn run_with_dir(manifest_dir: &Path) {
     let cfg = load_config(manifest_dir);
-    let entity_dir_rel = cfg.entity_dir.as_str();
     let export_dir = manifest_dir.join(&cfg.out_dir);
     let export_mod = export_dir.join("mod.rs");
 
     println!("cargo:rerun-if-changed=flystem-crud.toml");
     println!("cargo:rerun-if-changed=Cargo.toml");
-    println!("cargo:rerun-if-changed={entity_dir_rel}");
+    for dir in cfg.effective_entity_dirs() {
+        println!("cargo:rerun-if-changed={dir}");
+    }
     println!("cargo:rerun-if-changed={}/mod.rs", cfg.out_dir);
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_BIN");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_HOME");
@@ -233,7 +251,7 @@ mod tests {
         let dir = std::env::temp_dir().join("flystem_codegen_build_empty_test");
         let _ = std::fs::create_dir_all(&dir);
         let cfg = load_config(&dir);
-        assert_eq!(cfg.entity_dir, "src/entity");
+        assert_eq!(cfg.effective_entity_dirs(), vec!["src/entity".to_string()]);
         assert_eq!(cfg.out_dir, "src/modules");
         assert_eq!(cfg.target, "axum");
         assert!(!cfg.openapi);
