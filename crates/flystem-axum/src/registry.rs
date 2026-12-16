@@ -135,6 +135,7 @@ pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Rou
 }
 
 fn handle_auto_meta(user: OptionalUser, route_prefix: &str) -> Json<Vec<QueryMeta>> {
+    let is_admin = user.is_admin();
     let items = registered_entities()
         .into_iter()
         .filter(|reg| match reg.read_perm {
@@ -142,7 +143,7 @@ fn handle_auto_meta(user: OptionalUser, route_prefix: &str) -> Json<Vec<QueryMet
             None => true,
         })
         .map(|reg| {
-            let mut meta = (reg.meta_fn)();
+            let mut meta = (reg.meta_fn)().for_role(is_admin);
             meta.route = Some(join_route(route_prefix, reg.route));
             meta
         })

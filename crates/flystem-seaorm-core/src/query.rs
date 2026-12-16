@@ -222,6 +222,10 @@ impl FieldKind {
     }
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 /// `GET .../_meta` 返回的单字段元信息（统一 `snake_case`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -230,6 +234,7 @@ pub struct QueryFieldMeta {
     #[serde(rename = "type")]
     pub field_type: FieldKind,
     pub column: String,
+    #[serde(default, skip_serializing_if = "is_false")]
     pub tenant_field: bool,
     pub operators: Vec<QueryOp>,
 }
@@ -244,6 +249,16 @@ pub struct QueryMeta {
     pub route: Option<String>,
     pub fields: Vec<QueryFieldMeta>,
     pub relations: Vec<serde_json::Value>,
+}
+
+impl QueryMeta {
+    /// 按调用者是否为管理员（`admin`）裁剪字段元信息：非管理员隐藏所有 `tenant_field` 字段。
+    pub fn for_role(mut self, is_admin: bool) -> Self {
+        if !is_admin {
+            self.fields.retain(|f| !f.tenant_field);
+        }
+        self
+    }
 }
 
 /// 字段解析结果：将逻辑字段名绑定到 SeaORM 列、类型族与租户标记。
@@ -843,5 +858,35 @@ mod tests {
         )
         .unwrap();
         assert!(apply_json_query::<Entity, BookResolver>(Entity::find(), &bad_bool_q).is_err());
+    }
+
+    #[test]
+    fn hides_tenant_field_for_non_admin_and_omits_false_flag() {
+        let meta = QueryMeta {
+            entity: "book".to_string(),
+            label: "图书".to_string(),
+            route: Some("/api/book".to_string()),
+            fields: vec![
+                QueryFieldDef::new("title", Column::Title, FieldKind::String).to_meta(),
+                QueryFieldDef::new("tenant_id", Column::TenantId, FieldKind::Int)
+                    .tenant()
+                    .to_meta(),
+            ],
+            relations: Vec::new(),
+        };
+
+        let non_admin = meta.clone().for_role(false);
+        assert_eq!(non_admin.fields.len(), 1);
+        assert_eq!(non_admin.fields[0].name, "title");
+        let non_admin_json = serde_json::to_string(&non_admin).unwrap();
+        assert!(!non_admin_json.contains("tenant_field"));
+        assert!(!non_admin_json.contains("tenant_id"));
+
+        let admin = meta.for_role(true);
+        assert_eq!(admin.fields.len(), 2);
+        let admin_json = serde_json::to_string(&admin).unwrap();
+        assert!(admin_json.contains("\"tenant_id\""));
+        assert!(admin_json.contains("\"tenant_field\":true"));
+        assert!(!admin_json.contains("\"tenant_field\":false"));
     }
 }

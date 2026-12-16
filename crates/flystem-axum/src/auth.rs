@@ -87,6 +87,10 @@ impl CurrentUser {
             Err(ApiError::forbidden(format!("缺少权限 `{perm}`")))
         }
     }
+
+    pub fn is_admin(&self) -> bool {
+        self.0.is_admin()
+    }
 }
 
 impl<S> FromRequestParts<S> for CurrentUser
@@ -113,6 +117,10 @@ pub struct OptionalUser(pub Option<AuthUser>);
 impl OptionalUser {
     pub fn has_permission(&self, perm: &str) -> bool {
         self.0.as_ref().is_some_and(|u| u.has_permission(perm))
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.0.as_ref().is_some_and(|u| u.is_admin())
     }
 }
 

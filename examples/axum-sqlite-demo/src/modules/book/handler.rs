@@ -141,11 +141,13 @@ async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
         )
     )
 )]
-async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>() -> Result<
+async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>(
+    user: ::flystem_axum::auth::OptionalUser,
+) -> Result<
     ::axum::Json<::flystem_seaorm_core::query::QueryMeta>,
     ::flystem_axum::ApiError,
 > {
-    Ok(::axum::Json(service::query_meta()))
+    Ok(::axum::Json(service::query_meta().for_role(user.is_admin())))
 }
 #[::utoipa::path(
     post,
