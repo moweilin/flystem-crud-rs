@@ -252,6 +252,13 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let mut s = parse_macro_input!(item as ItemStruct);
+    // 剥离供 flystem-codegen 扫描用的 #[flystem_crud(...)] 标记属性，避免 rustc 报未知属性错误
+    s.attrs.retain(|a| !a.path().is_ident("flystem_crud"));
+    if let Fields::Named(ref mut named_fields) = s.fields {
+        for field in named_fields.named.iter_mut() {
+            field.attrs.retain(|a| !a.path().is_ident("flystem_crud"));
+        }
+    }
     if let Some(env_key) = &args.prefix_env {
         apply_table_prefix(&mut s, &env_key.value());
     }

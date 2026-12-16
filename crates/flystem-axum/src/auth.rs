@@ -55,6 +55,15 @@ impl HasAuthState for AuthState {
     }
 }
 
+/// 供 `flystem-codegen` 生成的 CRUD `handler` 使用的最小状态约束（任意实现 [`HasAuthState`] 的状态自动满足）。
+pub trait HasCrudState: HasAuthState {
+    fn crud_db(&self) -> DatabaseConnection {
+        self.auth_state().db
+    }
+}
+
+impl<T: HasAuthState> HasCrudState for T {}
+
 /// 从 `Authorization: Bearer <token>` 请求头提取令牌。
 pub fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
     headers
