@@ -8,6 +8,7 @@ members = [
     "crates/flystem-seaorm-macros",
     "crates/flystem-storage",
     "crates/flystem-system",
+    "examples/axum-sqlite-demo",
 ]
 exclude = ["crates/flystem-ffi"]
 
@@ -41,7 +42,6 @@ quote = "1"
 proc-macro2 = "1"
 tracing = "0.1"
 utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid"] }
-utoipa-swagger-ui = { version = "9", features = ["axum"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

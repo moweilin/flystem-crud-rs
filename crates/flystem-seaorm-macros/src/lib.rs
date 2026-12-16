@@ -45,11 +45,17 @@ impl BaseField {
     const TIMESTAMPED_ENTITY: [Self; 2] = [Self::CreatedAt, Self::UpdatedAt];
     const APPEND_ENTITY: [Self; 1] = [Self::CreatedAt];
 
-    fn field_def(self) -> Field {
+    fn field_def(self, with_schema_attr: bool) -> Field {
+        let dt_schema = if with_schema_attr {
+            quote! { #[schema(value_type = String, format = DateTime)] }
+        } else {
+            quote! {}
+        };
         match self {
             Self::CreatedAt => syn::parse_quote! {
                 #[doc = "创建时间"]
                 #[sea_orm(default_expr = "Expr::current_timestamp()")]
+                #dt_schema
                 pub created_at: DateTimeUtc
             },
             Self::CreatedBy => {
@@ -58,6 +64,7 @@ impl BaseField {
             Self::UpdatedAt => syn::parse_quote! {
                 #[doc = "更新时间"]
                 #[sea_orm(default_expr = "Expr::current_timestamp()")]
+                #dt_schema
                 pub updated_at: DateTimeUtc
             },
             Self::UpdatedBy => {
@@ -263,6 +270,11 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
         apply_table_prefix(&mut s, &env_key.value());
     }
 
+    let with_schema_attr = s
+        .attrs
+        .iter()
+        .any(|a| a.path().is_ident("derive") && quote!(#a).to_string().contains("ToSchema"));
+
     let Fields::Named(named) = &mut s.fields else {
         return syn::Error::new_spanned(&s, "entity 仅适用于带命名字段的结构体")
             .to_compile_error()
@@ -271,7 +283,7 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     named
         .named
-        .extend(args.builtin_fields.iter().map(|f| f.field_def()));
+        .extend(args.builtin_fields.iter().map(|f| f.field_def(with_schema_attr)));
 
     let ident = &s.ident;
     let mut impls: Vec<proc_macro2::TokenStream> = args

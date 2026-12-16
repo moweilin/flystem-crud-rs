@@ -10,7 +10,7 @@ auth = ["dep:flystem-auth"]
 static-files = []
 storage = ["auth", "dep:flystem-storage", "axum/multipart"]
 system = ["auth", "dep:flystem-system"]
-openapi = ["dep:utoipa", "dep:utoipa-swagger-ui", "flystem-seaorm-core/openapi"]
+openapi = ["dep:utoipa", "flystem-seaorm-core/openapi"]
 
 [dependencies]
 axum.workspace = true
@@ -22,7 +22,6 @@ tokio = { version = "1", features = ["net", "signal"] }
 tower-http.workspace = true
 tracing.workspace = true
 utoipa = { workspace = true, optional = true }
-utoipa-swagger-ui = { workspace = true, optional = true }
 uuid.workspace = true
 flystem-auth = { path = "../flystem-auth", optional = true }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
