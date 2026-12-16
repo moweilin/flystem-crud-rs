@@ -55,7 +55,7 @@ impl BuildCrudConfig {
                 return vec![trimmed.to_string()];
             }
         }
-        vec!["src/entity".to_string()]
+        vec!["src".to_string()]
     }
 }
 
@@ -251,7 +251,7 @@ mod tests {
         let dir = std::env::temp_dir().join("flystem_codegen_build_empty_test");
         let _ = std::fs::create_dir_all(&dir);
         let cfg = load_config(&dir);
-        assert_eq!(cfg.effective_entity_dirs(), vec!["src/entity".to_string()]);
+        assert_eq!(cfg.effective_entity_dirs(), vec!["src".to_string()]);
         assert_eq!(cfg.out_dir, "src/modules");
         assert_eq!(cfg.target, "axum");
         assert!(!cfg.openapi);

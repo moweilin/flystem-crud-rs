@@ -1,5 +1,5 @@
 # 构建期 CRUD 代码生成配置（运行期 route_prefix 在 config.toml 中配置）
-# entity_dirs = ["src/entity"] # 可选，默认扫描 src/entity，支持多目录与递归子目录
+# entity_dirs = ["src"] # 可选，默认递归扫描 src（自动跳过 out_dir）
 # exclude = ["audit_log", "internal/*"] # 可选，排除个别实体名或路径（支持 * 通配符）
 out_dir = "src/modules"
 target = "axum"
