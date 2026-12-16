@@ -11,7 +11,7 @@ pub fn generated_meta() -> Vec<::flystem_seaorm_core::query::QueryMeta> {
 /// 聚合返回当前用户有权限访问的全部实体 `QueryMeta`。
 #[::utoipa::path(
     get,
-    path = "/api/_meta",
+    path = "/_meta",
     tag = "_meta",
     responses(
         (
@@ -88,7 +88,7 @@ where
     S: ::flystem_axum::auth::HasCrudState + Clone + Send + Sync + 'static,
 {
     let mut router = ::axum::Router::<S>::new();
-    router = router.route("/api/_meta", ::axum::routing::get(handle_generated_meta));
-    router = router.nest("/api/books", book::handler::router::<S>());
+    router = router.route("/_meta", ::axum::routing::get(handle_generated_meta));
+    router = router.nest("/books", book::handler::router::<S>());
     router
 }

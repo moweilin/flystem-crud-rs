@@ -1,6 +1,5 @@
-# 模块级全局 CRUD 代码生成配置（实体上的 #[flystem_crud(...)] 可按需覆写）
+# 构建期 CRUD 代码生成配置（运行期 route_prefix 在 config.toml 中配置）
 entity_dir = "src/entity"
 out_dir = "src/modules"
-route_prefix = "/api"
 target = "axum"
 openapi = true

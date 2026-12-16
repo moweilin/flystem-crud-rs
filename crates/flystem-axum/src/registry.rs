@@ -99,34 +99,60 @@ pub fn auto_meta_all() -> Vec<QueryMeta> {
         .collect()
 }
 
+/// 拼接运行期路由前缀与子路径（如 `"/api"` + `"/books"` → `"/api/books"`，`""` + `"/books"` → `"/books"`）。
+pub fn join_route(prefix: &str, sub: &str) -> String {
+    let p = prefix.trim().trim_matches('/');
+    let s = sub.trim().trim_matches('/');
+    match (p.is_empty(), s.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{s}"),
+        (false, true) => format!("/{p}"),
+        (false, false) => format!("/{p}/{s}"),
+    }
+}
+
 /// 自动汇聚全部自注册 CRUD 实体路由以及聚合 `_meta` 路由（返回无状态 `Router<()>`，可直接 `.merge()`）。
-pub fn auto_router(auth: AuthState, meta_route: &str) -> Router {
+pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Router {
     let mut router = Router::<AuthState>::new();
-    let trimmed = meta_route.trim();
-    if !trimmed.is_empty() {
-        router = router.route(trimmed, get(handle_auto_meta));
+    let prefix = route_prefix.trim().to_string();
+    let trimmed_meta = meta_route.trim();
+    if !trimmed_meta.is_empty() {
+        let full_meta = join_route(&prefix, trimmed_meta);
+        let prefix_for_meta = prefix.clone();
+        router = router.route(
+            &full_meta,
+            get(move |user: OptionalUser| {
+                let p = prefix_for_meta.clone();
+                async move { handle_auto_meta(user, &p) }
+            }),
+        );
     }
     for reg in registered_entities() {
-        router = router.nest(reg.route, (reg.router_fn)());
+        let full_route = join_route(&prefix, reg.route);
+        router = router.nest(&full_route, (reg.router_fn)());
     }
     router.with_state(auth)
 }
 
-async fn handle_auto_meta(user: OptionalUser) -> Json<Vec<QueryMeta>> {
+fn handle_auto_meta(user: OptionalUser, route_prefix: &str) -> Json<Vec<QueryMeta>> {
     let items = registered_entities()
         .into_iter()
         .filter(|reg| match reg.read_perm {
             Some(perm) => user.has_permission(perm),
             None => true,
         })
-        .map(|reg| (reg.meta_fn)())
+        .map(|reg| {
+            let mut meta = (reg.meta_fn)();
+            meta.route = Some(join_route(route_prefix, reg.route));
+            meta
+        })
         .collect();
     Json(items)
 }
 
-/// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档，并附加 `bearer_auth` 安全方案。
+/// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档，动态拼接运行期 `route_prefix` 并附加 `bearer_auth` 安全方案。
 #[cfg(feature = "openapi")]
-pub fn auto_openapi() -> utoipa::openapi::OpenApi {
+pub fn auto_openapi(route_prefix: &str) -> utoipa::openapi::OpenApi {
     use utoipa::Modify;
     use utoipa::openapi::{InfoBuilder, OpenApiBuilder};
 
@@ -145,15 +171,27 @@ pub fn auto_openapi() -> utoipa::openapi::OpenApi {
         }
     }
 
+    let p = route_prefix.trim().trim_matches('/');
+    if !p.is_empty() {
+        let old_paths = std::mem::take(&mut doc.paths.paths);
+        for (path, item) in old_paths {
+            doc.paths.paths.insert(join_route(p, &path), item);
+        }
+    }
+
     crate::openapi::BearerSecurityAddon.modify(&mut doc);
     doc
 }
 
 /// 自动挂载汇总后的 Swagger UI（如 `/api/_docs`）与 OpenAPI JSON（如 `/api/_openapi.json`）。
 #[cfg(feature = "openapi")]
-pub fn auto_swagger_router<S>(docs_path: &str, openapi_json_path: &str) -> Router<S>
+pub fn auto_swagger_router<S>(
+    docs_path: &str,
+    openapi_json_path: &str,
+    route_prefix: &str,
+) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {
-    crate::openapi::swagger_router(docs_path, openapi_json_path, auto_openapi())
+    crate::openapi::swagger_router(docs_path, openapi_json_path, auto_openapi(route_prefix))
 }

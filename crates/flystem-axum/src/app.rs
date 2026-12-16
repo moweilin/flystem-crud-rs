@@ -31,14 +31,20 @@ type InitHook = Box<
         + Send,
 >;
 
-/// `[app]` 路由与文档配置段。
+/// `[app]` 路由前缀与文档配置段（运行期决定全站路由前缀，无需重新编译）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppEndpointsConfig {
+    /// 全局路由前缀（默认 `"/api"`，可由 `FLYSTEM_ROUTE_PREFIX` 环境变量覆盖）
+    pub route_prefix: String,
+    /// 认证子路径（相对于 `route_prefix`，默认 `"/auth"`，置空关闭）
     pub auth_route: String,
+    /// 聚合元信息子路径（相对于 `route_prefix`，默认 `"/_meta"`，置空关闭）
     pub meta_route: String,
     pub swagger_enabled: bool,
+    /// Swagger UI 子路径（相对于 `route_prefix`，默认 `"/_docs"`）
     pub swagger_docs_path: String,
+    /// OpenAPI JSON 子路径（相对于 `route_prefix`，默认 `"/_openapi.json"`）
     pub swagger_json_path: String,
     pub auto_sync_schema: bool,
 }
@@ -46,12 +52,21 @@ pub struct AppEndpointsConfig {
 impl Default for AppEndpointsConfig {
     fn default() -> Self {
         Self {
-            auth_route: "/api/auth".to_string(),
-            meta_route: "/api/_meta".to_string(),
+            route_prefix: "/api".to_string(),
+            auth_route: "/auth".to_string(),
+            meta_route: "/_meta".to_string(),
             swagger_enabled: true,
-            swagger_docs_path: "/api/_docs".to_string(),
-            swagger_json_path: "/api/_openapi.json".to_string(),
+            swagger_docs_path: "/_docs".to_string(),
+            swagger_json_path: "/_openapi.json".to_string(),
             auto_sync_schema: true,
+        }
+    }
+}
+
+impl AppEndpointsConfig {
+    pub fn apply_env_overrides(&mut self) {
+        if let Ok(v) = std::env::var("FLYSTEM_ROUTE_PREFIX") {
+            self.route_prefix = v;
         }
     }
 }
@@ -102,6 +117,7 @@ impl FlystemApp {
         config.server.apply_env_overrides();
         config.database.apply_env_overrides();
         config.auth.apply_env_overrides();
+        config.app.apply_env_overrides();
         Ok(Self {
             config,
             db: None,
@@ -116,6 +132,7 @@ impl FlystemApp {
         config.server.apply_env_overrides();
         config.database.apply_env_overrides();
         config.auth.apply_env_overrides();
+        config.app.apply_env_overrides();
         Ok(Self {
             config,
             db: None,
@@ -130,6 +147,7 @@ impl FlystemApp {
         config.server.apply_env_overrides();
         config.database.apply_env_overrides();
         config.auth.apply_env_overrides();
+        config.app.apply_env_overrides();
         Self {
             config,
             db: None,
@@ -155,6 +173,11 @@ impl FlystemApp {
 
     pub fn with_auth_required(mut self, required: bool) -> Self {
         self.config.auth.required = required;
+        self
+    }
+
+    pub fn with_route_prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.config.app.route_prefix = prefix.into();
         self
     }
 
@@ -231,27 +254,30 @@ impl FlystemApp {
             self.config.auth.required,
         );
 
+        let prefix = self.config.app.route_prefix.clone();
+
         // 3. 装配路由：探针 + 自注册 CRUD + 聚合 _meta + 认证 + Swagger UI + 业务扩展路由
         let mut app = Router::new()
             .merge(health_router(db))
             .merge(registry::auto_router(
                 auth_state.clone(),
+                &prefix,
                 &self.config.app.meta_route,
             ));
 
         if !self.config.app.auth_route.trim().is_empty() {
+            let full_auth = registry::join_route(&prefix, &self.config.app.auth_route);
             app = app.nest(
-                &self.config.app.auth_route,
+                &full_auth,
                 auth::router::<AuthState>().with_state(auth_state),
             );
         }
 
         #[cfg(feature = "openapi")]
         if self.config.app.swagger_enabled {
-            app = app.merge(registry::auto_swagger_router(
-                &self.config.app.swagger_docs_path,
-                &self.config.app.swagger_json_path,
-            ));
+            let full_docs = registry::join_route(&prefix, &self.config.app.swagger_docs_path);
+            let full_json = registry::join_route(&prefix, &self.config.app.swagger_json_path);
+            app = app.merge(registry::auto_swagger_router(&full_docs, &full_json, &prefix));
         }
 
         for extra in self.extra_routers {
@@ -276,14 +302,18 @@ impl FlystemApp {
         tracing::info!("FlystemApp starting on {base_url}");
         #[cfg(feature = "openapi")]
         if self.config.app.swagger_enabled {
-            tracing::info!("  Swagger UI       : {base_url}{}", self.config.app.swagger_docs_path);
-            tracing::info!("  OpenAPI JSON     : {base_url}{}", self.config.app.swagger_json_path);
+            let full_docs = registry::join_route(&prefix, &self.config.app.swagger_docs_path);
+            let full_json = registry::join_route(&prefix, &self.config.app.swagger_json_path);
+            tracing::info!("  Swagger UI       : {base_url}{full_docs}");
+            tracing::info!("  OpenAPI JSON     : {base_url}{full_json}");
         }
         if !self.config.app.meta_route.trim().is_empty() {
-            tracing::info!("  Aggregated _meta : {base_url}{}", self.config.app.meta_route);
+            let full_meta = registry::join_route(&prefix, &self.config.app.meta_route);
+            tracing::info!("  Aggregated _meta : {base_url}{full_meta}");
         }
         for reg in registry::registered_entities() {
-            tracing::info!("  Registered CRUD  : {base_url}{} ({})", reg.route, reg.entity);
+            let full_route = registry::join_route(&prefix, reg.route);
+            tracing::info!("  Registered CRUD  : {base_url}{full_route} ({})", reg.entity);
         }
 
         serve_with_graceful_shutdown(app, &self.config.server).await?;
