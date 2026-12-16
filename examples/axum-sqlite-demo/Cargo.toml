@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[build-dependencies]
+flystem-codegen-build = { path = "../../crates/flystem-codegen-build" }
+
 [dependencies]
 axum.workspace = true
 chrono.workspace = true

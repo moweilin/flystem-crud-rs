@@ -1,8 +1,8 @@
 use sea_orm::entity::prelude::*;
 
-/// 示例图书实体：演示 `#[entity(extends(BaseEntity))]` + `#[flystem_crud]` + `utoipa::ToSchema`。
+/// 示例图书实体：无 `/api` 前缀（由全局 `flystem-crud.toml` 拼接 `route_prefix`），省略 `ops` 默认开启全部 9 项操作。
 #[flystem_seaorm_macros::entity(extends(BaseEntity))]
-#[flystem_crud(route = "/api/books", ops = "list,get,create,update,delete")]
+#[flystem_crud(domain = "books")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize, utoipa::ToSchema)]
 #[sea_orm(table_name = "demo_books")]
 pub struct Model {

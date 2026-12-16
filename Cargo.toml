@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/flystem-auth",
     "crates/flystem-axum",
+    "crates/flystem-codegen-build",
     "crates/flystem-config",
     "crates/flystem-seaorm-core",
     "crates/flystem-seaorm-macros",
@@ -24,6 +25,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 base64 = "0.22"
 bytes = "1"
 futures-util = "0.3"
+inventory = "0.3"
 object_store = { version = "0.12", default-features = false }
 sea-orm = { version = "2.0.4", features = ["macros", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync"] }
 sha2 = "0.10"

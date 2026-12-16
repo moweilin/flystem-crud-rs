@@ -6,6 +6,55 @@ use sea_orm::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// 支持的 CRUD 细粒度操作枚举（默认开启全部 9 项，可在 `#[flystem_crud(ops(...), exclude_ops(...))]` 中精确配置）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CrudOp {
+    /// `GET /{domain}` 轻量分页
+    List,
+    /// `POST /{domain}/page` JsonQuery 条件分页
+    Page,
+    /// `POST /{domain}/count` JsonQuery 条件计数
+    Count,
+    /// `POST /{domain}/exists` JsonQuery 存在性判断
+    Exists,
+    /// `GET /{domain}/_meta` 单实体查询元信息
+    Meta,
+    /// `GET /{domain}/{id}` 按主键查询
+    Get,
+    /// `POST /{domain}` 新建
+    Create,
+    /// `PUT /{domain}/{id}` 更新
+    Update,
+    /// `DELETE /{domain}/{id}` 删除（含软删）
+    Delete,
+}
+
+impl CrudOp {
+    pub const ALL: &'static [Self] = &[
+        Self::List,
+        Self::Page,
+        Self::Count,
+        Self::Exists,
+        Self::Meta,
+        Self::Get,
+        Self::Create,
+        Self::Update,
+        Self::Delete,
+    ];
+}
+
+/// 代码生成分层枚举（默认开启全部 3 层）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CrudLayer {
+    Repo,
+    Service,
+    Handler,
+}
+
+impl CrudLayer {
+    pub const ALL: &'static [Self] = &[Self::Repo, Self::Service, Self::Handler];
+}
+
 /// 通用分页规格（1-based `page`，`page_size` 自动限幅到 `1..=200`）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

@@ -1,0 +1,133 @@
+//! 基于 `inventory` 的链接期 CRUD Handler / Meta / OpenAPI 自注册中心。
+//!
+//! 每个由 `flystem-codegen` 生成的 `<entity>/handler.rs`（以及手写业务 handler）只需调用
+//! `flystem_axum::registry::inventory::submit! { CrudRegistration { ... } }`，
+//! 应用启动时通过 [`auto_router`] / [`auto_meta_all`] / [`auto_swagger_router`] 自动汇聚，
+//! 无需在 `main.rs` 中逐一手动注册路由或合并 OpenAPI 文档。
+
+use axum::routing::get;
+use axum::{Json, Router};
+use flystem_seaorm_core::query::QueryMeta;
+
+use crate::auth::{AuthState, OptionalUser};
+
+pub use inventory;
+
+/// 单个实体的自注册描述符。
+pub struct CrudRegistration {
+    /// 实体逻辑名（如 `"book"`）
+    pub entity: &'static str,
+    /// 完整挂载路径（如 `"/api/books"`）
+    pub route: &'static str,
+    /// 读权限码（如 `Some("couplet:book:read")`），用于聚合 `_meta` 过滤
+    pub read_perm: Option<&'static str>,
+    /// 返回以 [`AuthState`] 为状态的实体子路由
+    pub router_fn: fn() -> Router<AuthState>,
+    /// 返回该实体的 [`QueryMeta`]
+    pub meta_fn: fn() -> QueryMeta,
+    /// 可选：返回该实体的 `utoipa::openapi::OpenApi` 片段
+    #[cfg(feature = "openapi")]
+    pub openapi_fn: Option<fn() -> utoipa::openapi::OpenApi>,
+}
+
+impl CrudRegistration {
+    pub const fn new(
+        entity: &'static str,
+        route: &'static str,
+        read_perm: Option<&'static str>,
+        router_fn: fn() -> Router<AuthState>,
+        meta_fn: fn() -> QueryMeta,
+    ) -> Self {
+        Self {
+            entity,
+            route,
+            read_perm,
+            router_fn,
+            meta_fn,
+            #[cfg(feature = "openapi")]
+            openapi_fn: None,
+        }
+    }
+
+    #[cfg(feature = "openapi")]
+    pub const fn with_openapi(mut self, openapi_fn: fn() -> utoipa::openapi::OpenApi) -> Self {
+        self.openapi_fn = Some(openapi_fn);
+        self
+    }
+}
+
+inventory::collect!(CrudRegistration);
+
+/// 收集所有已自注册的实体列表（按 `entity` 字典序排序，输出稳定）。
+pub fn registered_entities() -> Vec<&'static CrudRegistration> {
+    let mut items: Vec<&'static CrudRegistration> = inventory::iter::<CrudRegistration>().collect();
+    items.sort_by_key(|r| r.entity);
+    items
+}
+
+/// 汇总返回全部已自注册实体的 [`QueryMeta`]（框架无关）。
+pub fn auto_meta_all() -> Vec<QueryMeta> {
+    registered_entities()
+        .into_iter()
+        .map(|r| (r.meta_fn)())
+        .collect()
+}
+
+/// 自动汇聚全部自注册 CRUD 实体路由以及聚合 `_meta` 路由（返回无状态 `Router<()>`，可直接 `.merge()`）。
+pub fn auto_router(auth: AuthState, meta_route: &str) -> Router {
+    let mut router = Router::<AuthState>::new();
+    let trimmed = meta_route.trim();
+    if !trimmed.is_empty() {
+        router = router.route(trimmed, get(handle_auto_meta));
+    }
+    for reg in registered_entities() {
+        router = router.nest(reg.route, (reg.router_fn)());
+    }
+    router.with_state(auth)
+}
+
+async fn handle_auto_meta(user: OptionalUser) -> Json<Vec<QueryMeta>> {
+    let items = registered_entities()
+        .into_iter()
+        .filter(|reg| match reg.read_perm {
+            Some(perm) => user.has_permission(perm),
+            None => true,
+        })
+        .map(|reg| (reg.meta_fn)())
+        .collect();
+    Json(items)
+}
+
+/// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档，并附加 `bearer_auth` 安全方案。
+#[cfg(feature = "openapi")]
+pub fn auto_openapi() -> utoipa::openapi::OpenApi {
+    use utoipa::Modify;
+    use utoipa::openapi::{InfoBuilder, OpenApiBuilder};
+
+    let mut doc = OpenApiBuilder::new()
+        .info(
+            InfoBuilder::new()
+                .title("Flystem CRUD API")
+                .version(env!("CARGO_PKG_VERSION"))
+                .build(),
+        )
+        .build();
+
+    for reg in registered_entities() {
+        if let Some(f) = reg.openapi_fn {
+            doc.merge(f());
+        }
+    }
+
+    crate::openapi::BearerSecurityAddon.modify(&mut doc);
+    doc
+}
+
+/// 自动挂载汇总后的 Swagger UI（如 `/api/_docs`）与 OpenAPI JSON（如 `/api/_openapi.json`）。
+#[cfg(feature = "openapi")]
+pub fn auto_swagger_router<S>(docs_path: &'static str, openapi_json_path: &'static str) -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    crate::openapi::swagger_router(docs_path, openapi_json_path, auto_openapi())
+}

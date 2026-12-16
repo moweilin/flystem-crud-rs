@@ -1,0 +1,240 @@
+//! 可复用的零 `flystem-codegen` 依赖 `build.rs` 辅助库。
+//!
+//! 业务仓只需在 `Cargo.toml` 的 `[build-dependencies]` 中引入 `flystem-codegen-build`，
+//! 并将 `build.rs` 写为一行：
+//! ```ignore
+//! fn main() {
+//!     flystem_codegen_build::run();
+//! }
+//! ```
+//!
+//! 行为：
+//! 1. 自动读取模块级全局配置（优先 `flystem-crud.toml`，不存在则回退 `Cargo.toml` 的 `[package.metadata.flystem]`）；
+//! 2. 支持自定义导出目录名（`out_dir`，默认 `"src/modules"`，不再暴露 `src/generated`）；
+//! 3. 日常开发默认生成到 `$OUT_DIR/flystem_crud/`；设置 `FLYSTEM_CODEGEN_EXPORT=1` 时导出到 `out_dir` 提交 Git；
+//! 4. 客户交付环境无 `flystem-codegen` CLI 时自动回退编译已提交的 `out_dir/mod.rs`；
+//! 5. 自动写入 `$OUT_DIR/flystem_crud_entry.rs`，使 `src/crud.rs` 只需一行 `include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));`。
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+struct BuildCrudConfig {
+    entity_dir: String,
+    out_dir: String,
+    target: String,
+    openapi: bool,
+    meta_route: Option<String>,
+}
+
+impl Default for BuildCrudConfig {
+    fn default() -> Self {
+        Self {
+            entity_dir: "src/entity".to_string(),
+            out_dir: "src/modules".to_string(),
+            target: "axum".to_string(),
+            openapi: false,
+            meta_route: None,
+        }
+    }
+}
+
+/// 在 `build.rs` 中直接调用的零样板入口（自动读取 `CARGO_MANIFEST_DIR`）。
+pub fn run() {
+    let manifest_dir = PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set"),
+    );
+    run_with_dir(&manifest_dir);
+}
+
+/// 指定 crate 根目录执行代码生成调度。
+pub fn run_with_dir(manifest_dir: &Path) {
+    let cfg = load_config(manifest_dir);
+    let entity_dir_rel = cfg.entity_dir.as_str();
+    let export_dir = manifest_dir.join(&cfg.out_dir);
+    let export_mod = export_dir.join("mod.rs");
+
+    println!("cargo:rerun-if-changed=flystem-crud.toml");
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-changed={entity_dir_rel}");
+    println!("cargo:rerun-if-changed={}/mod.rs", cfg.out_dir);
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_BIN");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_HOME");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_TARGET");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_OPENAPI");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_EXPORT");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_FORCE_OUT_DIR");
+
+    let export_mode = env_flag("FLYSTEM_CODEGEN_EXPORT");
+    let force_out_dir = env_flag("FLYSTEM_CODEGEN_FORCE_OUT_DIR");
+    let target = std::env::var("FLYSTEM_CODEGEN_TARGET").unwrap_or_else(|_| cfg.target.clone());
+    let openapi = if std::env::var("FLYSTEM_CODEGEN_OPENAPI").is_ok() {
+        env_flag("FLYSTEM_CODEGEN_OPENAPI")
+    } else {
+        cfg.openapi
+    };
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR not set"));
+    let Some(cli) = find_codegen_cli(manifest_dir) else {
+        if export_mod.exists() {
+            write_entry(&out_dir, &export_mod);
+            return;
+        }
+        panic!(
+            "未找到 flystem-codegen CLI 且缺少 {}。\n\
+             开发者请先构建/安装 flystem-codegen（或设置 FLYSTEM_CODEGEN_HOME / FLYSTEM_CODEGEN_BIN）。",
+            export_mod.display()
+        );
+    };
+
+    if export_mode {
+        run_cli(&cli, manifest_dir, &export_dir, &target, openapi, cfg.meta_route.as_deref());
+        write_entry(&out_dir, &export_mod);
+        return;
+    }
+
+    if export_mod.exists() && !force_out_dir {
+        // 已存在导出目录且未强制 OUT_DIR：不改动源码树（只读容器/客户交付安全）
+        write_entry(&out_dir, &export_mod);
+        return;
+    }
+
+    let gen_dir = out_dir.join("flystem_crud");
+    run_cli(&cli, manifest_dir, &gen_dir, &target, openapi, cfg.meta_route.as_deref());
+    write_entry(&out_dir, &gen_dir.join("mod.rs"));
+}
+
+fn write_entry(out_dir: &Path, mod_rs_path: &Path) {
+    let escaped = mod_rs_path.to_string_lossy().replace('\\', "/");
+    let content = format!("#[path = \"{escaped}\"]\nmod __crud;\npub use __crud::*;\n");
+    let entry = out_dir.join("flystem_crud_entry.rs");
+    if let Ok(existing) = std::fs::read_to_string(&entry) {
+        if existing == content {
+            return;
+        }
+    }
+    std::fs::write(&entry, content)
+        .unwrap_or_else(|e| panic!("failed to write {}: {e}", entry.display()));
+}
+
+fn load_config(manifest_dir: &Path) -> BuildCrudConfig {
+    let standalone = manifest_dir.join("flystem-crud.toml");
+    if let Ok(raw) = std::fs::read_to_string(&standalone) {
+        if let Ok(parsed) = toml::from_str::<BuildCrudConfig>(&raw) {
+            return parsed;
+        }
+    }
+
+    let cargo_toml = manifest_dir.join("Cargo.toml");
+    if let Ok(raw) = std::fs::read_to_string(&cargo_toml) {
+        if let Ok(val) = toml::from_str::<toml::Value>(&raw) {
+            if let Some(meta) = val
+                .get("package")
+                .and_then(|p| p.get("metadata"))
+                .and_then(|m| m.get("flystem"))
+            {
+                if let Ok(parsed) = meta.clone().try_into::<BuildCrudConfig>() {
+                    return parsed;
+                }
+            }
+        }
+    }
+
+    BuildCrudConfig::default()
+}
+
+fn env_flag(key: &str) -> bool {
+    std::env::var(key)
+        .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE"))
+        .unwrap_or(false)
+}
+
+fn find_codegen_cli(manifest_dir: &Path) -> Option<PathBuf> {
+    let bin_name = if cfg!(windows) {
+        "flystem-codegen.exe"
+    } else {
+        "flystem-codegen"
+    };
+    if let Ok(explicit) = std::env::var("FLYSTEM_CODEGEN_BIN") {
+        let p = PathBuf::from(explicit);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+
+    let mut candidates = Vec::new();
+    for ancestor in manifest_dir.ancestors().take(5) {
+        candidates.push(ancestor.join("libs/flystem-codegen/target/release").join(bin_name));
+        candidates.push(ancestor.join("libs/flystem-codegen/target/debug").join(bin_name));
+        candidates.push(ancestor.join("flystem-codegen/target/release").join(bin_name));
+        candidates.push(ancestor.join("flystem-codegen/target/debug").join(bin_name));
+    }
+    if let Ok(home) = std::env::var("FLYSTEM_CODEGEN_HOME") {
+        let h = PathBuf::from(home);
+        candidates.push(h.join("target/release").join(bin_name));
+        candidates.push(h.join("target/debug").join(bin_name));
+        candidates.push(h.join(bin_name));
+    }
+    for c in candidates {
+        if c.is_file() {
+            return Some(c);
+        }
+    }
+    if Command::new(bin_name).arg("version").output().is_ok() {
+        return Some(PathBuf::from(bin_name));
+    }
+    None
+}
+
+fn run_cli(
+    cli: &Path,
+    manifest_dir: &Path,
+    out_dir: &Path,
+    target: &str,
+    openapi: bool,
+    meta_route: Option<&str>,
+) {
+    let mut cmd = Command::new(cli);
+    cmd.args([
+        "rust-generate",
+        "--manifest-dir",
+        &manifest_dir.to_string_lossy(),
+        "--out-dir",
+        &out_dir.to_string_lossy(),
+        "--target",
+        target,
+    ]);
+    if openapi {
+        cmd.arg("--openapi");
+    }
+    if let Some(mr) = meta_route {
+        cmd.args(["--meta-route", mr]);
+    }
+    let status = cmd
+        .status()
+        .unwrap_or_else(|e| panic!("failed to invoke {}: {e}", cli.display()));
+    assert!(
+        status.success(),
+        "flystem-codegen rust-generate failed with {status}"
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_defaults_when_no_config_present() {
+        let dir = std::env::temp_dir().join("flystem_codegen_build_empty_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let cfg = load_config(&dir);
+        assert_eq!(cfg.entity_dir, "src/entity");
+        assert_eq!(cfg.out_dir, "src/modules");
+        assert_eq!(cfg.target, "axum");
+        assert!(!cfg.openapi);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

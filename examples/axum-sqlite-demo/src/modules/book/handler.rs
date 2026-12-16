@@ -20,10 +20,10 @@ where
     r = r.route("/", ::axum::routing::get(handle_list::<S>).post(handle_create::<S, H>));
     r = r
         .route("/page", ::axum::routing::post(handle_query_page::<S>))
-        .route("/list", ::axum::routing::post(handle_query_list::<S>))
-        .route("/count", ::axum::routing::post(handle_count::<S>))
-        .route("/exists", ::axum::routing::post(handle_exists::<S>))
-        .route("/_meta", ::axum::routing::get(handle_meta::<S>));
+        .route("/list", ::axum::routing::post(handle_query_list::<S>));
+    r = r.route("/count", ::axum::routing::post(handle_count::<S>));
+    r = r.route("/exists", ::axum::routing::post(handle_exists::<S>));
+    r = r.route("/_meta", ::axum::routing::get(handle_meta::<S>));
     r = r
         .route(
             "/{id}",
@@ -235,4 +235,44 @@ pub(crate) async fn handle_delete<
     let db = state.crud_db();
     service::delete_with_hooks(&db, id, actor_id, hooks.as_ref()).await?;
     Ok(::axum::Json(::serde_json::json!({ "ok" : true })))
+}
+#[derive(::utoipa::OpenApi)]
+#[openapi(
+    paths(
+        handle_list,
+        handle_query_page,
+        handle_query_list,
+        handle_count,
+        handle_exists,
+        handle_meta,
+        handle_create,
+        handle_get,
+        handle_update,
+        handle_delete,
+    ),
+    components(
+        schemas(
+            entity::Model,
+            service::CreateDto,
+            service::UpdateDto,
+            ::flystem_seaorm_core::crud::PageSpec,
+            ::flystem_seaorm_core::query::QueryPage,
+            ::flystem_seaorm_core::query::JsonQuery,
+            ::flystem_seaorm_core::query::PageJsonQuery,
+            ::flystem_seaorm_core::query::FilterNode,
+            ::flystem_seaorm_core::query::QueryOp,
+            ::flystem_seaorm_core::query::SortSpec,
+            ::flystem_seaorm_core::query::QueryFieldMeta,
+            ::flystem_seaorm_core::query::QueryMeta,
+        )
+    )
+)]
+pub struct EntityApiDoc;
+pub fn entity_openapi() -> ::utoipa::openapi::OpenApi {
+    <EntityApiDoc as ::utoipa::OpenApi>::openapi()
+}
+::flystem_axum::registry::inventory::submit! {
+    ::flystem_axum::registry::CrudRegistration::new("book", "/api/books", None, router::
+    < ::flystem_axum::auth::AuthState >, super::repo::query_meta,)
+    .with_openapi(entity_openapi)
 }

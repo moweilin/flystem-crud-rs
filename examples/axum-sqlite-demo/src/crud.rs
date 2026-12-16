@@ -1,4 +1,1 @@
-#[path = "generated/mod.rs"]
-mod __crud;
-
-pub use __crud::*;
+include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));

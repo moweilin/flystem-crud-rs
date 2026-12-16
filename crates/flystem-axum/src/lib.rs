@@ -16,7 +16,13 @@ pub mod rate_limit;
 pub mod server;
 
 #[cfg(feature = "auth")]
+pub mod app;
+
+#[cfg(feature = "auth")]
 pub mod auth;
+
+#[cfg(feature = "auth")]
+pub mod registry;
 
 #[cfg(feature = "static-files")]
 pub mod spa;
@@ -30,6 +36,8 @@ pub mod system;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 
+#[cfg(feature = "auth")]
+pub use app::FlystemApp;
 pub use config::ServerConfig;
 pub use error::ApiError;
 pub use idempotency::{idempotency_middleware, IdempotencyStore};
