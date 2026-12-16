@@ -10,9 +10,9 @@
 //!
 //! 行为：
 //! 1. 自动读取模块级全局配置（优先 `flystem-crud.toml`，不存在则回退 `Cargo.toml` 的 `[package.metadata.flystem]`）；
-//! 2. 支持自定义导出目录名（`out_dir`，默认 `"src/modules"`，不再暴露 `src/generated`）；
-//! 3. 本地存在 `flystem-codegen` CLI 时，日常开发默认生成到 `$OUT_DIR/flystem_crud/`（修改实体后 `cargo run` 即刻生效且不污染源码树）；设置 `FLYSTEM_CODEGEN_EXPORT=1` 时导出到 `out_dir` 提交 Git；
-//! 4. 客户交付环境无 `flystem-codegen` CLI（或显式设置 `FLYSTEM_CODEGEN_USE_EXPORTED=1`）时，自动编译已提交的 `out_dir/mod.rs`；
+//! 2. 支持自定义生成目录名（`out_dir`，默认 `"src/modules"`）；
+//! 3. 本地存在 `flystem-codegen` CLI 且未设置 `FLYSTEM_CODEGEN_SKIP=1` 时，直接按内容 diff 生成到 `out_dir`（内容未变则不改 mtime，过期实体文件自动清理）；
+//! 4. 客户交付环境无 `flystem-codegen` CLI（或设置 `FLYSTEM_CODEGEN_SKIP=1`）时，自动跳过生成直接编译现有 `out_dir/mod.rs`；
 //! 5. 自动写入 `$OUT_DIR/flystem_crud_entry.rs`，配合 `flystem_axum::include_crud!()` 零样板接入。
 
 use std::path::{Path, PathBuf};
@@ -79,16 +79,13 @@ pub fn run_with_dir(manifest_dir: &Path) {
         let abs_dir = manifest_dir.join(&dir);
         emit_rerun_recursive(&abs_dir, &export_dir);
     }
-    println!("cargo:rerun-if-changed={}/mod.rs", cfg.out_dir);
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_BIN");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_HOME");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_TARGETS");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_OPENAPI");
-    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_EXPORT");
-    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_USE_EXPORTED");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_SKIP");
 
-    let export_mode = env_flag("FLYSTEM_CODEGEN_EXPORT");
-    let use_exported = env_flag("FLYSTEM_CODEGEN_USE_EXPORTED");
+    let skip_codegen = env_flag("FLYSTEM_CODEGEN_SKIP");
     let targets = std::env::var("FLYSTEM_CODEGEN_TARGETS")
         .unwrap_or_else(|_| cfg.targets.join(","));
     let openapi = if std::env::var("FLYSTEM_CODEGEN_OPENAPI").is_ok() {
@@ -98,36 +95,33 @@ pub fn run_with_dir(manifest_dir: &Path) {
     };
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR not set"));
-    if use_exported && export_mod.exists() {
-        write_entry(&out_dir, &export_mod);
-        return;
-    }
+    let cli = if skip_codegen {
+        None
+    } else {
+        find_codegen_cli(manifest_dir)
+    };
 
-    let Some(cli) = find_codegen_cli(manifest_dir) else {
-        if export_mod.exists() {
-            write_entry(&out_dir, &export_mod);
-            return;
+    if let Some(cli) = cli {
+        if cli.is_file() {
+            println!("cargo:rerun-if-changed={}", cli.display());
         }
+        run_cli(
+            &cli,
+            manifest_dir,
+            &export_dir,
+            &targets,
+            openapi,
+            cfg.meta_route.as_deref(),
+        );
+    } else if !export_mod.exists() {
         panic!(
-            "未找到 flystem-codegen CLI 且缺少 {}。\n\
+            "未找到 flystem-codegen CLI（或已设置 FLYSTEM_CODEGEN_SKIP=1）且缺少 {}。\n\
              开发者请先构建/安装 flystem-codegen（或设置 FLYSTEM_CODEGEN_HOME / FLYSTEM_CODEGEN_BIN）。",
             export_mod.display()
         );
-    };
-
-    if cli.is_file() {
-        println!("cargo:rerun-if-changed={}", cli.display());
     }
 
-    if export_mode {
-        run_cli(&cli, manifest_dir, &export_dir, &targets, openapi, cfg.meta_route.as_deref());
-        write_entry(&out_dir, &export_mod);
-        return;
-    }
-
-    let gen_dir = out_dir.join("flystem_crud");
-    run_cli(&cli, manifest_dir, &gen_dir, &targets, openapi, cfg.meta_route.as_deref());
-    write_entry(&out_dir, &gen_dir.join("mod.rs"));
+    write_entry(&out_dir, &export_mod);
 }
 
 fn emit_rerun_recursive(dir: &Path, skip_dir: &Path) {
