@@ -825,6 +825,9 @@ dependencies = [
 [[package]]
 name = "flystem-seaorm-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "flystem-seaorm-macros"

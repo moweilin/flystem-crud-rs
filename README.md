@@ -4,11 +4,11 @@ Entity-First SeaORM core traits, proc-macros, and auth entities extracted for sh
 
 ## Crates
 
-- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`).
+- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`) + `DatabaseConfig`.
 - `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
-- `crates/flystem-auth`: Entity-First auth entities (user, role, group, permission, session, OAuth2/OIDC provider & identity, login audit) + Argon2id hashing, password policy & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
-- `crates/flystem-axum`: Axum 0.8 adapters (`ApiError`, `PageQuery`/`PageResponse`, `AuthState`/`HasAuthState`, `CurrentUser`/`OptionalActor` extractors, drop-in `auth::router()`, and optional `spa` static-files fallback).
-- `crates/flystem-config`: Lightweight TOML config loader (`load_toml_file`, `load_or_default`) and reusable config sections (`ServerConfig`, `DatabaseConfig`, `AuthConfig`) with `defaults < config.toml < env` precedence.
+- `crates/flystem-auth`: Entity-First auth entities + Argon2id hashing, `AuthConfig`/`AuthSecurityPolicy` & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
+- `crates/flystem-axum`: Axum 0.8 adapters (`ServerConfig`, `ApiError`, `PageQuery`/`PageResponse`, `AuthState`/`HasAuthState`, `CurrentUser`/`OptionalActor` extractors, drop-in `auth::router()`, and optional `spa` static-files fallback).
+- `crates/flystem-config`: Lightweight generic TOML config loader (`load_toml_file`, `load_or_default`, `DEFAULT_CONFIG_ENV`) with `defaults < config.toml < env` precedence (each module defines its own `*Config` struct).
 
 ## 集成方式
 

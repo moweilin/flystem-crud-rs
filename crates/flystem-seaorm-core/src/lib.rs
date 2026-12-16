@@ -1,4 +1,7 @@
-//! SeaORM 实体的共享 trait/类型（与 `seaorm-macros` 配对——proc-macro crate 不能导出普通 item）。
+//! SeaORM 实体的共享 trait/类型与数据库配置（与 `flystem-seaorm-macros` 配对——proc-macro crate 不能导出普通 item）。
+
+pub mod config;
+pub use config::DatabaseConfig;
 
 /// 创建时间能力（对应 `created_at` 列）。
 pub trait CreatedAt {

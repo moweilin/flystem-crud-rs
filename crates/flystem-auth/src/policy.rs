@@ -37,27 +37,52 @@ impl Default for AuthSecurityPolicy {
 
 impl AuthSecurityPolicy {
     pub fn from_env() -> Self {
-        let d = Self::default();
-        let u = |k: &str, def: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
-        let i = |k: &str, def: i64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(def);
-        let b = |k: &str, def: bool| {
+        let mut policy = Self::default();
+        policy.apply_env_overrides();
+        policy
+    }
+
+    /// 按环境变量覆盖已存在的策略配置（仅覆盖实际设置了的 `FLYSTEM_AUTH_*` 键）。
+    pub fn apply_env_overrides(&mut self) {
+        let u = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<usize>().ok());
+        let i = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<i64>().ok());
+        let b = |k: &str| {
             std::env::var(k)
                 .ok()
                 .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE"))
-                .unwrap_or(def)
         };
-        Self {
-            password_min_len: u("FLYSTEM_AUTH_PASSWORD_MIN_LEN", d.password_min_len).max(8),
-            require_upper: b("FLYSTEM_AUTH_REQUIRE_UPPER", d.require_upper),
-            require_lower: b("FLYSTEM_AUTH_REQUIRE_LOWER", d.require_lower),
-            require_digit: b("FLYSTEM_AUTH_REQUIRE_DIGIT", d.require_digit),
-            require_special: b("FLYSTEM_AUTH_REQUIRE_SPECIAL", d.require_special),
-            password_max_age_days: i("FLYSTEM_AUTH_PASSWORD_MAX_AGE_DAYS", d.password_max_age_days).max(0),
-            max_failed_logins: i("FLYSTEM_AUTH_MAX_FAILED_LOGINS", d.max_failed_logins as i64).max(1) as i32,
-            failed_window_secs: i("FLYSTEM_AUTH_FAILED_WINDOW_SECS", d.failed_window_secs).max(60),
-            lockout_secs: i("FLYSTEM_AUTH_LOCKOUT_SECS", d.lockout_secs).max(60),
-            session_ttl_secs: i("FLYSTEM_AUTH_SESSION_TTL_SECS", d.session_ttl_secs).max(300),
-            session_abs_ttl_secs: i("FLYSTEM_AUTH_SESSION_ABS_TTL_SECS", d.session_abs_ttl_secs).max(600),
+        if let Some(v) = u("FLYSTEM_AUTH_PASSWORD_MIN_LEN") {
+            self.password_min_len = v.max(8);
+        }
+        if let Some(v) = b("FLYSTEM_AUTH_REQUIRE_UPPER") {
+            self.require_upper = v;
+        }
+        if let Some(v) = b("FLYSTEM_AUTH_REQUIRE_LOWER") {
+            self.require_lower = v;
+        }
+        if let Some(v) = b("FLYSTEM_AUTH_REQUIRE_DIGIT") {
+            self.require_digit = v;
+        }
+        if let Some(v) = b("FLYSTEM_AUTH_REQUIRE_SPECIAL") {
+            self.require_special = v;
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_PASSWORD_MAX_AGE_DAYS") {
+            self.password_max_age_days = v.max(0);
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_MAX_FAILED_LOGINS") {
+            self.max_failed_logins = v.max(1) as i32;
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_FAILED_WINDOW_SECS") {
+            self.failed_window_secs = v.max(60);
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_LOCKOUT_SECS") {
+            self.lockout_secs = v.max(60);
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_SESSION_TTL_SECS") {
+            self.session_ttl_secs = v.max(300);
+        }
+        if let Some(v) = i("FLYSTEM_AUTH_SESSION_ABS_TTL_SECS") {
+            self.session_abs_ttl_secs = v.max(600);
         }
     }
 }

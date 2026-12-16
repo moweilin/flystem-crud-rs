@@ -5,6 +5,7 @@
 //! - [`auth`]（默认启用 `auth` feature）：`AuthState`、`HasAuthState`、`CurrentUser`、`OptionalActor` 提取器与开箱即用的 `auth::router()`。
 //! - [`spa`]（默认启用 `static-files` feature）：前端静态产物目录自动探测与 SPA `index.html` fallback 托管。
 
+pub mod config;
 pub mod error;
 pub mod pagination;
 
@@ -14,5 +15,6 @@ pub mod auth;
 #[cfg(feature = "static-files")]
 pub mod spa;
 
+pub use config::ServerConfig;
 pub use error::ApiError;
 pub use pagination::{PageQuery, PageResponse};
