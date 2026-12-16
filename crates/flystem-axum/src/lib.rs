@@ -46,3 +46,21 @@ pub use rate_limit::{rate_limit_middleware, RateLimiter};
 pub use server::{
     build_cors_layer, health_router, request_id_middleware, serve_with_graceful_shutdown,
 };
+
+/// 挂载由 `flystem-codegen-build` 在 `OUT_DIR` 中生成的 CRUD 入口模块，无需单独维护 `src/crud.rs`。
+///
+/// 用法：
+/// - `flystem_axum::include_crud!();`（默认暴露为 `pub mod crud`）
+/// - `flystem_axum::include_crud!(biz);`（自定义模块名 `pub mod biz`）
+#[macro_export]
+macro_rules! include_crud {
+    () => {
+        $crate::include_crud!(crud);
+    };
+    ($mod_name:ident) => {
+        #[allow(dead_code, unused_imports)]
+        pub mod $mod_name {
+            include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));
+        }
+    };
+}
