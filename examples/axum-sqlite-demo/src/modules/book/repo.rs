@@ -17,61 +17,51 @@ pub struct QueryField;
 impl QueryField {
     pub const ID: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "id",
-        "Uuid",
         entity::Column::Id,
         ::flystem_seaorm_core::query::FieldKind::Uuid,
     );
     pub const TITLE: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "title",
-        "String",
         entity::Column::Title,
         ::flystem_seaorm_core::query::FieldKind::String,
     );
     pub const AUTHOR: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "author",
-        "String",
         entity::Column::Author,
         ::flystem_seaorm_core::query::FieldKind::String,
     );
     pub const PRICE: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "price",
-        "f64",
         entity::Column::Price,
         ::flystem_seaorm_core::query::FieldKind::Float,
     );
     pub const ENABLED: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "enabled",
-        "bool",
         entity::Column::Enabled,
         ::flystem_seaorm_core::query::FieldKind::Bool,
     );
     pub const CREATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "created_at",
-        "DateTimeUtc",
         entity::Column::CreatedAt,
         ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
     );
     pub const CREATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "created_by",
-        "Uuid",
         entity::Column::CreatedBy,
         ::flystem_seaorm_core::query::FieldKind::Uuid,
     );
     pub const UPDATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_at",
-        "DateTimeUtc",
         entity::Column::UpdatedAt,
         ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
     );
     pub const UPDATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_by",
-        "Uuid",
         entity::Column::UpdatedBy,
         ::flystem_seaorm_core::query::FieldKind::Uuid,
     );
     pub const VERSION: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "version",
-        "i32",
         entity::Column::Version,
         ::flystem_seaorm_core::query::FieldKind::Int,
     );

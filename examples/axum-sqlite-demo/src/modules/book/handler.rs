@@ -262,6 +262,7 @@ pub(crate) async fn handle_delete<
             ::flystem_seaorm_core::query::PageJsonQuery,
             ::flystem_seaorm_core::query::FilterNode,
             ::flystem_seaorm_core::query::QueryOp,
+            ::flystem_seaorm_core::query::FieldKind,
             ::flystem_seaorm_core::query::SortSpec,
             ::flystem_seaorm_core::query::QueryFieldMeta,
             ::flystem_seaorm_core::query::QueryMeta,

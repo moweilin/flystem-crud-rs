@@ -181,8 +181,10 @@ pub struct SortSpec {
     pub dir: String,
 }
 
-/// 字段类型族，用于推导允许的操作符白名单及 JSON 参数类型校验。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 字段类型枚举：同时用于 `QueryMeta` 序列化、推导允许的 `QueryOp` 白名单及 JSON 参数校验。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum FieldKind {
     Bool,
     String,
@@ -226,7 +228,7 @@ impl FieldKind {
 pub struct QueryFieldMeta {
     pub name: String,
     #[serde(rename = "type")]
-    pub field_type: String,
+    pub field_type: FieldKind,
     pub column: String,
     pub tenant_field: bool,
     pub operators: Vec<QueryOp>,
@@ -252,26 +254,19 @@ pub struct QueryFieldBinding<C: ColumnTrait> {
     pub tenant_field: bool,
 }
 
-/// 单个可查询字段的编译期描述符（统一 `snake_case`，直接绑定 SeaORM `Column` 与流式 `FilterNode` / `SortSpec` 构造器）。
+/// 单个可查询字段的编译期描述符（统一 `snake_case`，直接绑定 SeaORM `Column` 与 `FieldKind`）。
 #[derive(Debug, Clone, Copy)]
 pub struct QueryFieldDef<C: ColumnTrait> {
     pub name: &'static str,
-    pub field_type: &'static str,
     pub column: C,
     pub kind: FieldKind,
     pub tenant_field: bool,
 }
 
 impl<C: ColumnTrait> QueryFieldDef<C> {
-    pub const fn new(
-        name: &'static str,
-        field_type: &'static str,
-        column: C,
-        kind: FieldKind,
-    ) -> Self {
+    pub const fn new(name: &'static str, column: C, kind: FieldKind) -> Self {
         Self {
             name,
-            field_type,
             column,
             kind,
             tenant_field: false,
@@ -298,7 +293,7 @@ impl<C: ColumnTrait> QueryFieldDef<C> {
     pub fn to_meta(self) -> QueryFieldMeta {
         QueryFieldMeta {
             name: self.name.to_string(),
-            field_type: self.field_type.to_string(),
+            field_type: self.kind,
             column: self.name.to_string(),
             tenant_field: self.tenant_field,
             operators: self.kind.allowed_ops().to_vec(),
