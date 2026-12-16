@@ -123,6 +123,34 @@ pub enum FilterNode {
     },
 }
 
+impl FilterNode {
+    pub fn and(nodes: impl IntoIterator<Item = FilterNode>) -> Self {
+        Self::And {
+            and: nodes.into_iter().collect(),
+        }
+    }
+
+    pub fn or(nodes: impl IntoIterator<Item = FilterNode>) -> Self {
+        Self::Or {
+            or: nodes.into_iter().collect(),
+        }
+    }
+
+    pub fn not(node: FilterNode) -> Self {
+        Self::Not {
+            not: Box::new(node),
+        }
+    }
+
+    pub fn leaf(field: impl Into<String>, op: QueryOp, args: Vec<serde_json::Value>) -> Self {
+        Self::Leaf {
+            field: field.into(),
+            op,
+            args,
+        }
+    }
+}
+
 /// 支持的过滤操作符（与 `json-query.md` 线名 100% 一致，故意不提供原始 `like`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -224,6 +252,169 @@ pub struct QueryFieldBinding<C: ColumnTrait> {
     pub column: C,
     pub kind: FieldKind,
     pub tenant_field: bool,
+}
+
+/// 单个可查询字段的编译期描述符（直接绑定 SeaORM `Column`、类型族、JSON 名与列名，
+/// 兼具流式 `FilterNode` / `SortSpec` 构造能力）。
+#[derive(Debug, Clone, Copy)]
+pub struct QueryFieldDef<C: ColumnTrait> {
+    pub name: &'static str,
+    pub column_name: &'static str,
+    pub field_type: &'static str,
+    pub column: C,
+    pub kind: FieldKind,
+    pub tenant_field: bool,
+}
+
+impl<C: ColumnTrait> QueryFieldDef<C> {
+    pub const fn new(
+        name: &'static str,
+        column_name: &'static str,
+        field_type: &'static str,
+        column: C,
+        kind: FieldKind,
+    ) -> Self {
+        Self {
+            name,
+            column_name,
+            field_type,
+            column,
+            kind,
+            tenant_field: false,
+        }
+    }
+
+    pub const fn tenant(mut self) -> Self {
+        self.tenant_field = true;
+        self
+    }
+
+    pub fn matches_name(self, input: &str) -> bool {
+        input == self.name || input == self.column_name
+    }
+
+    pub const fn to_binding(self) -> QueryFieldBinding<C> {
+        QueryFieldBinding {
+            column: self.column,
+            kind: self.kind,
+            tenant_field: self.tenant_field,
+        }
+    }
+
+    pub fn to_meta(self) -> QueryFieldMeta {
+        QueryFieldMeta {
+            name: self.name.to_string(),
+            field_type: self.field_type.to_string(),
+            column: self.column_name.to_string(),
+            tenant_field: self.tenant_field,
+            operators: self.kind.allowed_ops().to_vec(),
+        }
+    }
+
+    pub fn eq(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Eq, vec![v.into()])
+    }
+
+    pub fn ne(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Ne, vec![v.into()])
+    }
+
+    pub fn gt(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Gt, vec![v.into()])
+    }
+
+    pub fn gte(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Gte, vec![v.into()])
+    }
+
+    pub fn lt(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Lt, vec![v.into()])
+    }
+
+    pub fn lte(self, v: impl Into<serde_json::Value>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Lte, vec![v.into()])
+    }
+
+    pub fn between(
+        self,
+        from: impl Into<serde_json::Value>,
+        to: impl Into<serde_json::Value>,
+    ) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Between, vec![from.into(), to.into()])
+    }
+
+    pub fn is_in<V: Into<serde_json::Value>>(self, vals: impl IntoIterator<Item = V>) -> FilterNode {
+        FilterNode::leaf(
+            self.name,
+            QueryOp::In,
+            vals.into_iter().map(Into::into).collect(),
+        )
+    }
+
+    pub fn not_in<V: Into<serde_json::Value>>(
+        self,
+        vals: impl IntoIterator<Item = V>,
+    ) -> FilterNode {
+        FilterNode::leaf(
+            self.name,
+            QueryOp::NotIn,
+            vals.into_iter().map(Into::into).collect(),
+        )
+    }
+
+    pub fn contains(self, s: impl Into<String>) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::Contains, vec![serde_json::Value::String(s.into())])
+    }
+
+    pub fn starts_with(self, s: impl Into<String>) -> FilterNode {
+        FilterNode::leaf(
+            self.name,
+            QueryOp::StartsWith,
+            vec![serde_json::Value::String(s.into())],
+        )
+    }
+
+    pub fn ends_with(self, s: impl Into<String>) -> FilterNode {
+        FilterNode::leaf(
+            self.name,
+            QueryOp::EndsWith,
+            vec![serde_json::Value::String(s.into())],
+        )
+    }
+
+    pub fn is_null(self) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::IsNull, Vec::new())
+    }
+
+    pub fn is_not_null(self) -> FilterNode {
+        FilterNode::leaf(self.name, QueryOp::IsNotNull, Vec::new())
+    }
+
+    pub fn asc(self) -> SortSpec {
+        SortSpec {
+            field: self.name.to_string(),
+            dir: "asc".to_string(),
+        }
+    }
+
+    pub fn desc(self) -> SortSpec {
+        SortSpec {
+            field: self.name.to_string(),
+            dir: "desc".to_string(),
+        }
+    }
+}
+
+/// 从 `QueryField::ALL` 切片中按名称（camelCase 或 snake_case）解析字段绑定。
+pub fn resolve_from_slice<C: ColumnTrait>(
+    fields: &[QueryFieldDef<C>],
+    name: &str,
+) -> Option<QueryFieldBinding<C>> {
+    fields
+        .iter()
+        .copied()
+        .find(|f| f.matches_name(name))
+        .map(QueryFieldDef::to_binding)
 }
 
 /// 由代码生成器为每个实体实现的字段白名单解析器。

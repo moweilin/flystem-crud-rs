@@ -12,84 +12,100 @@ use ::sea_orm::{
 #[used]
 #[export_name = "__flystem_crud_domain_book"]
 pub static __FLYSTEM_DOMAIN_GUARD: u8 = 0;
+/// 实体可查询字段常量清单（直接绑定 `entity::Column` 与流式 `JsonQuery` 构造器）。
+pub struct QueryField;
+impl QueryField {
+    pub const ID: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "id",
+        "id",
+        "Uuid",
+        entity::Column::Id,
+        ::flystem_seaorm_core::query::FieldKind::Uuid,
+    );
+    pub const TITLE: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "title",
+        "title",
+        "String",
+        entity::Column::Title,
+        ::flystem_seaorm_core::query::FieldKind::String,
+    );
+    pub const AUTHOR: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "author",
+        "author",
+        "String",
+        entity::Column::Author,
+        ::flystem_seaorm_core::query::FieldKind::String,
+    );
+    pub const PRICE: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "price",
+        "price",
+        "f64",
+        entity::Column::Price,
+        ::flystem_seaorm_core::query::FieldKind::Float,
+    );
+    pub const ENABLED: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "enabled",
+        "enabled",
+        "bool",
+        entity::Column::Enabled,
+        ::flystem_seaorm_core::query::FieldKind::Bool,
+    );
+    pub const CREATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "createdAt",
+        "created_at",
+        "DateTimeUtc",
+        entity::Column::CreatedAt,
+        ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
+    );
+    pub const CREATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "createdBy",
+        "created_by",
+        "Uuid",
+        entity::Column::CreatedBy,
+        ::flystem_seaorm_core::query::FieldKind::Uuid,
+    );
+    pub const UPDATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "updatedAt",
+        "updated_at",
+        "DateTimeUtc",
+        entity::Column::UpdatedAt,
+        ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
+    );
+    pub const UPDATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "updatedBy",
+        "updated_by",
+        "Uuid",
+        entity::Column::UpdatedBy,
+        ::flystem_seaorm_core::query::FieldKind::Uuid,
+    );
+    pub const VERSION: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
+        "version",
+        "version",
+        "i32",
+        entity::Column::Version,
+        ::flystem_seaorm_core::query::FieldKind::Int,
+    );
+    pub const ALL: &'static [::flystem_seaorm_core::query::QueryFieldDef<
+        entity::Column,
+    >] = &[
+        Self::ID,
+        Self::TITLE,
+        Self::AUTHOR,
+        Self::PRICE,
+        Self::ENABLED,
+        Self::CREATED_AT,
+        Self::CREATED_BY,
+        Self::UPDATED_AT,
+        Self::UPDATED_BY,
+        Self::VERSION,
+    ];
+}
 pub struct QueryResolver;
 impl ::flystem_seaorm_core::query::QueryFieldResolver<entity::Column> for QueryResolver {
     fn resolve_field(
         name: &str,
     ) -> Option<::flystem_seaorm_core::query::QueryFieldBinding<entity::Column>> {
-        match name {
-            "id" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Id,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Uuid,
-                    tenant_field: false,
-                })
-            }
-            "title" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Title,
-                    kind: ::flystem_seaorm_core::query::FieldKind::String,
-                    tenant_field: false,
-                })
-            }
-            "author" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Author,
-                    kind: ::flystem_seaorm_core::query::FieldKind::String,
-                    tenant_field: false,
-                })
-            }
-            "price" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Price,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Float,
-                    tenant_field: false,
-                })
-            }
-            "enabled" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Enabled,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Bool,
-                    tenant_field: false,
-                })
-            }
-            "created_at" | "createdAt" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::CreatedAt,
-                    kind: ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
-                    tenant_field: false,
-                })
-            }
-            "created_by" | "createdBy" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::CreatedBy,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Uuid,
-                    tenant_field: false,
-                })
-            }
-            "updated_at" | "updatedAt" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::UpdatedAt,
-                    kind: ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
-                    tenant_field: false,
-                })
-            }
-            "updated_by" | "updatedBy" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::UpdatedBy,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Uuid,
-                    tenant_field: false,
-                })
-            }
-            "version" => {
-                Some(::flystem_seaorm_core::query::QueryFieldBinding {
-                    column: entity::Column::Version,
-                    kind: ::flystem_seaorm_core::query::FieldKind::Int,
-                    tenant_field: false,
-                })
-            }
-            _ => None,
-        }
+        ::flystem_seaorm_core::query::resolve_from_slice(QueryField::ALL, name)
     }
 }
 pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
@@ -97,46 +113,11 @@ pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
         entity: "book".to_string(),
         label: "图书".to_string(),
         route: Some("/book".to_string()),
-        fields: vec![
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "id".to_string(),
-            field_type : "Uuid".to_string(), column : "id".to_string(), tenant_field :
-            false, operators : ::flystem_seaorm_core::query::FieldKind::Uuid
-            .allowed_ops().to_vec(), }, ::flystem_seaorm_core::query::QueryFieldMeta {
-            name : "title".to_string(), field_type : "String".to_string(), column :
-            "title".to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::String.allowed_ops().to_vec(), },
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "author".to_string(),
-            field_type : "String".to_string(), column : "author".to_string(),
-            tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::String.allowed_ops().to_vec(), },
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "price".to_string(),
-            field_type : "f64".to_string(), column : "price".to_string(), tenant_field :
-            false, operators : ::flystem_seaorm_core::query::FieldKind::Float
-            .allowed_ops().to_vec(), }, ::flystem_seaorm_core::query::QueryFieldMeta {
-            name : "enabled".to_string(), field_type : "bool".to_string(), column :
-            "enabled".to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::Bool.allowed_ops().to_vec(), },
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "createdAt"
-            .to_string(), field_type : "DateTimeUtc".to_string(), column : "created_at"
-            .to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::DateTimeUtc.allowed_ops().to_vec(),
-            }, ::flystem_seaorm_core::query::QueryFieldMeta { name : "createdBy"
-            .to_string(), field_type : "Uuid".to_string(), column : "created_by"
-            .to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::Uuid.allowed_ops().to_vec(), },
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "updatedAt"
-            .to_string(), field_type : "DateTimeUtc".to_string(), column : "updated_at"
-            .to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::DateTimeUtc.allowed_ops().to_vec(),
-            }, ::flystem_seaorm_core::query::QueryFieldMeta { name : "updatedBy"
-            .to_string(), field_type : "Uuid".to_string(), column : "updated_by"
-            .to_string(), tenant_field : false, operators :
-            ::flystem_seaorm_core::query::FieldKind::Uuid.allowed_ops().to_vec(), },
-            ::flystem_seaorm_core::query::QueryFieldMeta { name : "version".to_string(),
-            field_type : "i32".to_string(), column : "version".to_string(), tenant_field
-            : false, operators : ::flystem_seaorm_core::query::FieldKind::Int
-            .allowed_ops().to_vec(), },
-        ],
+        fields: QueryField::ALL
+            .iter()
+            .copied()
+            .map(::flystem_seaorm_core::query::QueryFieldDef::to_meta)
+            .collect(),
         relations: Vec::new(),
     }
 }
