@@ -4,6 +4,8 @@
 pub mod config;
 #[cfg(feature = "crud")]
 pub mod crud;
+#[cfg(feature = "crud")]
+pub mod query;
 
 pub use config::DatabaseConfig;
 

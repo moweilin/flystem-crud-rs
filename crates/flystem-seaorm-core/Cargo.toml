@@ -6,9 +6,12 @@ license.workspace = true
 
 [features]
 default = ["crud"]
-crud = ["dep:sea-orm"]
+crud = ["dep:sea-orm", "dep:serde_json", "dep:chrono", "dep:uuid"]
 
 [dependencies]
 sea-orm = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+uuid = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
