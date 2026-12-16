@@ -7,6 +7,11 @@ use ::sea_orm::entity::prelude::*;
 use ::sea_orm::{
     ActiveModelTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, QueryOrder,
 };
+/// 链接期全局唯一性守卫：若本 crate 或任何依赖 crate 中存在同名 `domain`，链接器将直接报错。
+#[doc(hidden)]
+#[used]
+#[export_name = "__flystem_crud_domain_book"]
+pub static __FLYSTEM_DOMAIN_GUARD: u8 = 0;
 pub struct QueryResolver;
 impl ::flystem_seaorm_core::query::QueryFieldResolver<entity::Column> for QueryResolver {
     fn resolve_field(
