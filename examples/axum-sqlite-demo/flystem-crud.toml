@@ -2,5 +2,5 @@
 # entity_dirs = ["src"] # 可选，默认递归扫描 src（自动跳过 out_dir）
 # entity_excludes = ["audit_log", "internal/*"] # 可选，排除个别实体名或路径（支持 * 通配符）
 out_dir = "src/modules"
-target = "axum"
+targets = ["axum"]
 openapi = true

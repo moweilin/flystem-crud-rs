@@ -26,7 +26,7 @@ struct BuildCrudConfig {
     entity_dir: Option<String>,
     entity_dirs: Vec<String>,
     out_dir: String,
-    target: String,
+    targets: Vec<String>,
     openapi: bool,
     meta_route: Option<String>,
 }
@@ -37,7 +37,7 @@ impl Default for BuildCrudConfig {
             entity_dir: None,
             entity_dirs: Vec::new(),
             out_dir: "src/modules".to_string(),
-            target: "axum".to_string(),
+            targets: vec!["axum".to_string()],
             openapi: false,
             meta_route: None,
         }
@@ -81,14 +81,15 @@ pub fn run_with_dir(manifest_dir: &Path) {
     println!("cargo:rerun-if-changed={}/mod.rs", cfg.out_dir);
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_BIN");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_HOME");
-    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_TARGET");
+    println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_TARGETS");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_OPENAPI");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_EXPORT");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_FORCE_OUT_DIR");
 
     let export_mode = env_flag("FLYSTEM_CODEGEN_EXPORT");
     let force_out_dir = env_flag("FLYSTEM_CODEGEN_FORCE_OUT_DIR");
-    let target = std::env::var("FLYSTEM_CODEGEN_TARGET").unwrap_or_else(|_| cfg.target.clone());
+    let targets = std::env::var("FLYSTEM_CODEGEN_TARGETS")
+        .unwrap_or_else(|_| cfg.targets.join(","));
     let openapi = if std::env::var("FLYSTEM_CODEGEN_OPENAPI").is_ok() {
         env_flag("FLYSTEM_CODEGEN_OPENAPI")
     } else {
@@ -109,7 +110,7 @@ pub fn run_with_dir(manifest_dir: &Path) {
     };
 
     if export_mode {
-        run_cli(&cli, manifest_dir, &export_dir, &target, openapi, cfg.meta_route.as_deref());
+        run_cli(&cli, manifest_dir, &export_dir, &targets, openapi, cfg.meta_route.as_deref());
         write_entry(&out_dir, &export_mod);
         return;
     }
@@ -121,7 +122,7 @@ pub fn run_with_dir(manifest_dir: &Path) {
     }
 
     let gen_dir = out_dir.join("flystem_crud");
-    run_cli(&cli, manifest_dir, &gen_dir, &target, openapi, cfg.meta_route.as_deref());
+    run_cli(&cli, manifest_dir, &gen_dir, &targets, openapi, cfg.meta_route.as_deref());
     write_entry(&out_dir, &gen_dir.join("mod.rs"));
 }
 
@@ -213,7 +214,7 @@ fn run_cli(
     cli: &Path,
     manifest_dir: &Path,
     out_dir: &Path,
-    target: &str,
+    targets: &str,
     openapi: bool,
     meta_route: Option<&str>,
 ) {
@@ -224,8 +225,8 @@ fn run_cli(
         &manifest_dir.to_string_lossy(),
         "--out-dir",
         &out_dir.to_string_lossy(),
-        "--target",
-        target,
+        "--targets",
+        targets,
     ]);
     if openapi {
         cmd.arg("--openapi");
@@ -253,7 +254,7 @@ mod tests {
         let cfg = load_config(&dir);
         assert_eq!(cfg.effective_entity_dirs(), vec!["src".to_string()]);
         assert_eq!(cfg.out_dir, "src/modules");
-        assert_eq!(cfg.target, "axum");
+        assert_eq!(cfg.targets, vec!["axum".to_string()]);
         assert!(!cfg.openapi);
         let _ = std::fs::remove_dir_all(&dir);
     }
