@@ -2,9 +2,11 @@
 //!
 //! - `#[entity_base]`：标注在普通 Rust `struct` 上定义用户自定义抽象基类。
 //!   **注意**：展开后会消费该 `struct`（编译后不存在同名的具体 `struct`，不可直接实例化），
-//!   并在类型命名空间生成**同名 `trait`**（含各字段 `&self -> &T` getter），
+//!   并在类型命名空间生成：
+//!   1. **同名 `trait MyBase`**（含各字段 `fn <field>(&self) -> &T` getter 与 `fn set_<field>(&mut self, value: T)` setter）；
+//!   2. **配套 `trait MyBaseActive`**（面向 SeaORM `ActiveModel`，含 `fn set_<field>(&mut self, value: T)`，内部赋值 `ActiveValue::Set(value)`）；
 //!   在宏命名空间生成同名编译期字段注入规则，语义等价于 Java 的 `abstract class`：
-//!   业务函数可直接以 `fn f<T: MyBaseEntity>(e: &T)` 或 `fn f(e: &dyn MyBaseEntity)` 接收所有继承该基类的实体。
+//!   业务函数可直接以 `fn f<T: MyBase>(e: &mut T)`、`fn f(e: &mut dyn MyBase)` 或 `fn f<A: MyBaseActive>(a: &mut A)` 操作所有继承该基类的实体。
 //! - `#[entity(...)]`：统一组合宏，自动完成基类字段注入 + 自定义基类同名 `trait` 自动 `impl` +
 //!   `#[sea_orm(table_name)]` 前缀改写 + `#[sea_orm::model]` 展开。
 //!   - `extends(...)` 支持内置基类（`BaseEntity`、`LinkEntity`、`TimestampedEntity`、`AppendEntity`）、
@@ -233,6 +235,14 @@ fn apply_table_prefix(item_struct: &mut ItemStruct, env_key: &str) {
     }
 }
 
+fn active_trait_path(path: &Path) -> Path {
+    let mut p = path.clone();
+    if let Some(last) = p.segments.last_mut() {
+        last.ident = format_ident!("{}Active", last.ident);
+    }
+    p
+}
+
 /// 统一实体组合宏：注入 `extends(...)` 指定的内置/自定义基类字段、改写 `prefix_env` 表前缀，并自动展开 `#[sea_orm::model]`。
 #[proc_macro_attribute]
 pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -260,9 +270,11 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
     let impls = args.builtin_fields.iter().map(|f| f.trait_impl(ident));
 
     if let Some((first, rest)) = args.custom_bases.split_first() {
+        let active_first = active_trait_path(first);
         quote! {
             #first! {
                 self_path = #first;
+                active_path = #active_first;
                 next = [#(#rest),*];
                 #s
             }
@@ -283,9 +295,9 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// 展开说明（类比 Java `abstract class`）：
 /// - 原 `struct` 仅作为字段声明模板，展开后**不再存在同名具体 `struct`**（不能直接构造实例）；
-/// - 自动生成同名 `trait MyBase`（为每个字段生成 `fn <field>(&self) -> &<Type>` getter）；
-/// - 当实体通过 `#[entity(extends(MyBase))]` 继承时，自动注入全部字段并生成 `impl MyBase for Model`，
-///   从而支持 `fn handle<T: MyBase>(e: &T)` 或 `fn handle(e: &dyn MyBase)` 多态调用。
+/// - 自动生成同名 `trait MyBase`（含 `fn <field>(&self) -> &<Type>` getter 与 `fn set_<field>(&mut self, value: <Type>)` setter）；
+/// - 自动生成配套 `trait MyBaseActive`（面向 `ActiveModel`，含 `fn set_<field>(&mut self, value: <Type>)`）；
+/// - 当实体通过 `#[entity(extends(MyBase))]` 继承时，自动注入全部字段并生成 `impl MyBase for Model` 与 `impl MyBaseActive for ActiveModel`。
 #[proc_macro_attribute]
 pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let s = parse_macro_input!(item as ItemStruct);
@@ -296,6 +308,7 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let ident = &s.ident;
+    let active_ident = format_ident!("{ident}Active");
     let vis = &s.vis;
     let doc_attrs: Vec<_> = s
         .attrs
@@ -303,33 +316,73 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
         .filter(|a| a.path().is_ident("doc"))
         .collect();
     let fields: Vec<&Field> = named.named.iter().collect();
-    let getter_sigs: Vec<_> = fields
+
+    let model_trait_methods: Vec<_> = fields
         .iter()
         .filter_map(|f| {
             let fname = f.ident.as_ref()?;
+            let setter = format_ident!("set_{fname}");
             let fty = &f.ty;
-            Some(quote! { fn #fname(&self) -> &#fty; })
+            Some(quote! {
+                fn #fname(&self) -> &#fty;
+                fn #setter(&mut self, value: #fty);
+            })
         })
         .collect();
-    let getter_impls: Vec<_> = fields
+    let model_impl_methods: Vec<_> = fields
         .iter()
         .filter_map(|f| {
             let fname = f.ident.as_ref()?;
+            let setter = format_ident!("set_{fname}");
             let fty = &f.ty;
-            Some(quote! { fn #fname(&self) -> &#fty { &self.#fname } })
+            Some(quote! {
+                fn #fname(&self) -> &#fty { &self.#fname }
+                fn #setter(&mut self, value: #fty) { self.#fname = value; }
+            })
         })
         .collect();
 
-    let trait_def = quote! {
+    let active_trait_methods: Vec<_> = fields
+        .iter()
+        .filter_map(|f| {
+            let fname = f.ident.as_ref()?;
+            let setter = format_ident!("set_{fname}");
+            let fty = &f.ty;
+            Some(quote! {
+                fn #setter(&mut self, value: #fty);
+            })
+        })
+        .collect();
+    let active_impl_methods: Vec<_> = fields
+        .iter()
+        .filter_map(|f| {
+            let fname = f.ident.as_ref()?;
+            let setter = format_ident!("set_{fname}");
+            let fty = &f.ty;
+            Some(quote! {
+                fn #setter(&mut self, value: #fty) {
+                    self.#fname = ::sea_orm::ActiveValue::Set(value);
+                }
+            })
+        })
+        .collect();
+
+    let trait_defs = quote! {
         #(#doc_attrs)*
         #vis trait #ident {
-            #(#getter_sigs)*
+            #(#model_trait_methods)*
+        }
+
+        #[doc = "配套 `ActiveModel` 局部赋值 trait（由 `#[entity_base]` 自动生成）。"]
+        #vis trait #active_ident {
+            #(#active_trait_methods)*
         }
     };
 
     let macro_body = quote! {
         (
             self_path = $self_path:path;
+            active_path = $active_path:path;
             next = [$($next:path),*];
             $(#[$meta:meta])*
             $svis:vis struct $sname:ident {
@@ -351,14 +404,17 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
                 }
             }
             impl $self_path for $sname {
-                #(#getter_impls)*
+                #(#model_impl_methods)*
+            }
+            impl $active_path for ActiveModel {
+                #(#active_impl_methods)*
             }
         };
     };
 
     if matches!(vis, Visibility::Inherited) {
         quote! {
-            #trait_def
+            #trait_defs
             #[allow(unused_macros)]
             macro_rules! #ident {
                 #macro_body
@@ -367,7 +423,7 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
     } else if matches!(vis, Visibility::Public(_)) {
         quote! {
-            #trait_def
+            #trait_defs
             #[macro_export]
             #[allow(unused_macros, non_snake_case)]
             macro_rules! #ident {
@@ -378,7 +434,7 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         let internal = format_ident!("__flystem_entity_base_{ident}");
         quote! {
-            #trait_def
+            #trait_defs
             #[allow(unused_macros, non_snake_case)]
             macro_rules! #internal {
                 #macro_body
@@ -419,9 +475,11 @@ impl Parse for ChainInput {
 pub fn __entity_chain(input: TokenStream) -> TokenStream {
     let ChainInput { next, item } = parse_macro_input!(input as ChainInput);
     if let Some((first, rest)) = next.split_first() {
+        let active_first = active_trait_path(first);
         quote! {
             #first! {
                 self_path = #first;
+                active_path = #active_first;
                 next = [#(#rest),*];
                 #item
             }

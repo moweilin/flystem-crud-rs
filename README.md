@@ -71,7 +71,10 @@ flystem-config = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag 
 `flystem-seaorm-macros` 提供类似 Java 抽象基类继承的声明式体验，自动展开 `#[sea_orm::model]`：
 
 - **内置基类**：`BaseEntity`（审计四列 + `version`）、`LinkEntity`（`created_at/created_by`）、`TimestampedEntity`（`created_at/updated_at`）、`AppendEntity`（`created_at`），以及原子能力 `CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy`/`Versioned`。
-- **用户自定义抽象基类（`#[entity_base]`）**：直接标在普通 Rust `struct` 上。注意原 `struct` 仅作字段声明模板，**展开后不再存在同名具体 `struct`**（不可直接构造实例），而是生成**同名 `trait`**（含各字段 getter）+ 编译期字段注入宏：
+- **用户自定义抽象基类（`#[entity_base]`）**：直接标在普通 Rust `struct` 上。注意原 `struct` 仅作字段声明模板，**展开后不再存在同名具体 `struct`**（不可直接构造实例），而是自动生成：
+  1. **同名 `trait MyBase`**（含各字段 `<field>(&self) -> &T` getter 与 `set_<field>(&mut self, value: T)` setter）；
+  2. **配套 `trait MyBaseActive`**（面向 SeaORM `ActiveModel`，含 `set_<field>(&mut self, value: T)` 局部赋值 `ActiveValue::Set(value)`）；
+  3. 编译期字段注入宏（`#[entity(extends(MyBase))]` 自动注入字段并实现 `MyBase` 与 `MyBaseActive`）：
 
 ```rust
 #[flystem_seaorm_macros::entity_base]
@@ -94,9 +97,13 @@ pub struct Model {
     pub title: String,
 }
 
-// 业务函数可直接以自定义基类 trait 作为参数约束（静态泛型或 &dyn 多态）
-fn check_tenant<T: TenantBaseEntity>(entity: &T) {
-    let _tid: &Uuid = entity.tenant_id();
+// 业务函数可直接以自定义基类 trait 作为参数约束（静态泛型或 &mut dyn 多态）
+fn update_tenant<T: TenantBaseEntity>(entity: &mut T, tid: Uuid) {
+    entity.set_tenant_id(tid);
+}
+// 写库局部更新可直接约束 ActiveModel 配套 trait
+fn stamp_active_tenant<A: TenantBaseEntityActive>(active: &mut A, tid: Uuid) {
+    active.set_tenant_id(tid);
 }
 ```
 

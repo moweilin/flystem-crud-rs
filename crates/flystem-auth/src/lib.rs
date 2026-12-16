@@ -445,6 +445,12 @@ mod prefix_attr_tests {
         fn read_tenant_dyn(e: &dyn CustomTenantBase) -> &str {
             e.tenant_id()
         }
+        fn update_tenant_dyn(e: &mut dyn CustomTenantBase, tid: &str) {
+            e.set_tenant_id(tid.to_string());
+        }
+        fn stamp_active_tenant<A: CustomTenantBaseActive>(a: &mut A, tid: &str) {
+            a.set_tenant_id(tid.to_string());
+        }
 
         assert_eq!(Entity.schema_name(), Some("myschema"));
         assert_eq!(Entity.comment(), Some("测试表"));
@@ -452,7 +458,7 @@ mod prefix_attr_tests {
         let _ = [Column::CreatedAt, Column::UpdatedAt, Column::TenantId];
 
         let now = sea_orm::prelude::DateTimeUtc::default();
-        let m = Model {
+        let mut m = Model {
             id: 1,
             created_at: now,
             updated_at: now,
@@ -460,5 +466,11 @@ mod prefix_attr_tests {
         };
         assert_eq!(read_tenant_generic(&m), "acme");
         assert_eq!(read_tenant_dyn(&m), "acme");
+        update_tenant_dyn(&mut m, "globex");
+        assert_eq!(m.tenant_id(), "globex");
+
+        let mut active: ActiveModel = m.into();
+        stamp_active_tenant(&mut active, "initech");
+        assert_eq!(active.tenant_id, sea_orm::ActiveValue::Set("initech".to_string()));
     }
 }
