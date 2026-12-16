@@ -439,9 +439,26 @@ mod prefix_attr_tests {
 
     #[test]
     fn forwards_schema_and_comment_and_custom_entity_base() {
+        fn read_tenant_generic<T: CustomTenantBase>(e: &T) -> &str {
+            e.tenant_id()
+        }
+        fn read_tenant_dyn(e: &dyn CustomTenantBase) -> &str {
+            e.tenant_id()
+        }
+
         assert_eq!(Entity.schema_name(), Some("myschema"));
         assert_eq!(Entity.comment(), Some("测试表"));
         assert!(Entity.table_name().ends_with("widget"));
         let _ = [Column::CreatedAt, Column::UpdatedAt, Column::TenantId];
+
+        let now = sea_orm::prelude::DateTimeUtc::default();
+        let m = Model {
+            id: 1,
+            created_at: now,
+            updated_at: now,
+            tenant_id: "acme".to_string(),
+        };
+        assert_eq!(read_tenant_generic(&m), "acme");
+        assert_eq!(read_tenant_dyn(&m), "acme");
     }
 }

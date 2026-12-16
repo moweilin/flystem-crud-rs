@@ -66,6 +66,40 @@ flystem-axum = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = 
 flystem-config = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
 ```
 
+## 实体基类宏（`#[entity]` 与 `#[entity_base]`）
+
+`flystem-seaorm-macros` 提供类似 Java 抽象基类继承的声明式体验，自动展开 `#[sea_orm::model]`：
+
+- **内置基类**：`BaseEntity`（审计四列 + `version`）、`LinkEntity`（`created_at/created_by`）、`TimestampedEntity`（`created_at/updated_at`）、`AppendEntity`（`created_at`），以及原子能力 `CreatedAt`/`CreatedBy`/`UpdatedAt`/`UpdatedBy`/`Versioned`。
+- **用户自定义抽象基类（`#[entity_base]`）**：直接标在普通 Rust `struct` 上。注意原 `struct` 仅作字段声明模板，**展开后不再存在同名具体 `struct`**（不可直接构造实例），而是生成**同名 `trait`**（含各字段 getter）+ 编译期字段注入宏：
+
+```rust
+#[flystem_seaorm_macros::entity_base]
+pub struct TenantBaseEntity {
+    #[sea_orm(indexed)]
+    pub tenant_id: Uuid,
+    #[sea_orm(default_value = 0)]
+    pub deleted_at: i64,
+}
+
+#[flystem_seaorm_macros::entity(
+    extends(BaseEntity, TenantBaseEntity),
+    prefix_env = "APP_TABLE_PREFIX"
+)]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
+#[sea_orm(table_name = "orders")]
+pub struct Model {
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub id: Uuid,
+    pub title: String,
+}
+
+// 业务函数可直接以自定义基类 trait 作为参数约束（静态泛型或 &dyn 多态）
+fn check_tenant<T: TenantBaseEntity>(entity: &T) {
+    let _tid: &Uuid = entity.tenant_id();
+}
+```
+
 ## Verification
 
 ```bash

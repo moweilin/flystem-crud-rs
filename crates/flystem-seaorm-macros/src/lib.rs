@@ -1,7 +1,12 @@
 //! 通用 SeaORM 实体辅助宏（与 `flystem-seaorm-core` 配对）。
 //!
-//! - `#[entity_base]`：标注在普通 Rust `struct` 上定义用户自定义基类，支持跨模块路径引用。
-//! - `#[entity(...)]`：统一组合宏，自动完成基类字段注入 + `#[sea_orm(table_name)]` 前缀改写 + `#[sea_orm::model]` 展开。
+//! - `#[entity_base]`：标注在普通 Rust `struct` 上定义用户自定义抽象基类。
+//!   **注意**：展开后会消费该 `struct`（编译后不存在同名的具体 `struct`，不可直接实例化），
+//!   并在类型命名空间生成**同名 `trait`**（含各字段 `&self -> &T` getter），
+//!   在宏命名空间生成同名编译期字段注入规则，语义等价于 Java 的 `abstract class`：
+//!   业务函数可直接以 `fn f<T: MyBaseEntity>(e: &T)` 或 `fn f(e: &dyn MyBaseEntity)` 接收所有继承该基类的实体。
+//! - `#[entity(...)]`：统一组合宏，自动完成基类字段注入 + 自定义基类同名 `trait` 自动 `impl` +
+//!   `#[sea_orm(table_name)]` 前缀改写 + `#[sea_orm::model]` 展开。
 //!   - `extends(...)` 支持内置基类（`BaseEntity`、`LinkEntity`、`TimestampedEntity`、`AppendEntity`）、
 //!     原子能力（`CreatedAt`、`CreatedBy`、`UpdatedAt`、`UpdatedBy`、`Versioned`）以及任意 `#[entity_base]` 自定义基类路径。
 //!   - 省略 `extends(...)` 时默认 `extends(BaseEntity)`；传 `extends()` 不注入基类字段。
@@ -257,6 +262,7 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
     if let Some((first, rest)) = args.custom_bases.split_first() {
         quote! {
             #first! {
+                self_path = #first;
                 next = [#(#rest),*];
                 #s
             }
@@ -273,7 +279,13 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
 }
 
-/// 标注在普通 Rust `struct` 上定义用户自定义基类，供 `#[entity(extends(MyBase))]` 零缩进继承。
+/// 标注在普通 Rust `struct` 上定义用户自定义抽象基类，供 `#[entity(extends(MyBase))]` 零缩进继承。
+///
+/// 展开说明（类比 Java `abstract class`）：
+/// - 原 `struct` 仅作为字段声明模板，展开后**不再存在同名具体 `struct`**（不能直接构造实例）；
+/// - 自动生成同名 `trait MyBase`（为每个字段生成 `fn <field>(&self) -> &<Type>` getter）；
+/// - 当实体通过 `#[entity(extends(MyBase))]` 继承时，自动注入全部字段并生成 `impl MyBase for Model`，
+///   从而支持 `fn handle<T: MyBase>(e: &T)` 或 `fn handle(e: &dyn MyBase)` 多态调用。
 #[proc_macro_attribute]
 pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let s = parse_macro_input!(item as ItemStruct);
@@ -285,94 +297,91 @@ pub fn entity_base(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
     let ident = &s.ident;
     let vis = &s.vis;
+    let doc_attrs: Vec<_> = s
+        .attrs
+        .iter()
+        .filter(|a| a.path().is_ident("doc"))
+        .collect();
     let fields: Vec<&Field> = named.named.iter().collect();
+    let getter_sigs: Vec<_> = fields
+        .iter()
+        .filter_map(|f| {
+            let fname = f.ident.as_ref()?;
+            let fty = &f.ty;
+            Some(quote! { fn #fname(&self) -> &#fty; })
+        })
+        .collect();
+    let getter_impls: Vec<_> = fields
+        .iter()
+        .filter_map(|f| {
+            let fname = f.ident.as_ref()?;
+            let fty = &f.ty;
+            Some(quote! { fn #fname(&self) -> &#fty { &self.#fname } })
+        })
+        .collect();
+
+    let trait_def = quote! {
+        #(#doc_attrs)*
+        #vis trait #ident {
+            #(#getter_sigs)*
+        }
+    };
+
+    let macro_body = quote! {
+        (
+            self_path = $self_path:path;
+            next = [$($next:path),*];
+            $(#[$meta:meta])*
+            $svis:vis struct $sname:ident {
+                $(
+                    $(#[$fmeta:meta])*
+                    $fvis:vis $fname:ident : $fty:ty
+                ),* $(,)?
+            }
+        ) => {
+            ::flystem_seaorm_macros::__entity_chain! {
+                next = [$($next),*];
+                $(#[$meta])*
+                $svis struct $sname {
+                    $(
+                        $(#[$fmeta])*
+                        $fvis $fname : $fty,
+                    )*
+                    #(#fields,)*
+                }
+            }
+            impl $self_path for $sname {
+                #(#getter_impls)*
+            }
+        };
+    };
 
     if matches!(vis, Visibility::Inherited) {
         quote! {
+            #trait_def
             #[allow(unused_macros)]
             macro_rules! #ident {
-                (
-                    next = [$($next:path),*];
-                    $(#[$meta:meta])*
-                    $svis:vis struct $sname:ident {
-                        $(
-                            $(#[$fmeta:meta])*
-                            $fvis:vis $fname:ident : $fty:ty
-                        ),* $(,)?
-                    }
-                ) => {
-                    ::flystem_seaorm_macros::__entity_chain! {
-                        next = [$($next),*];
-                        $(#[$meta])*
-                        $svis struct $sname {
-                            $(
-                                $(#[$fmeta])*
-                                $fvis $fname : $fty,
-                            )*
-                            #(#fields,)*
-                        }
-                    }
-                };
+                #macro_body
             }
         }
         .into()
     } else if matches!(vis, Visibility::Public(_)) {
         quote! {
+            #trait_def
             #[macro_export]
             #[allow(unused_macros, non_snake_case)]
             macro_rules! #ident {
-                (
-                    next = [$($next:path),*];
-                    $(#[$meta:meta])*
-                    $svis:vis struct $sname:ident {
-                        $(
-                            $(#[$fmeta:meta])*
-                            $fvis:vis $fname:ident : $fty:ty
-                        ),* $(,)?
-                    }
-                ) => {
-                    ::flystem_seaorm_macros::__entity_chain! {
-                        next = [$($next),*];
-                        $(#[$meta])*
-                        $svis struct $sname {
-                            $(
-                                $(#[$fmeta])*
-                                $fvis $fname : $fty,
-                            )*
-                            #(#fields,)*
-                        }
-                    }
-                };
+                #macro_body
             }
         }
         .into()
     } else {
         let internal = format_ident!("__flystem_entity_base_{ident}");
         quote! {
+            #trait_def
             #[allow(unused_macros, non_snake_case)]
             macro_rules! #internal {
-                (
-                    next = [$($next:path),*];
-                    $(#[$meta:meta])*
-                    $svis:vis struct $sname:ident {
-                        $(
-                            $(#[$fmeta:meta])*
-                            $fvis:vis $fname:ident : $fty:ty
-                        ),* $(,)?
-                    }
-                ) => {
-                    ::flystem_seaorm_macros::__entity_chain! {
-                        next = [$($next),*];
-                        $(#[$meta])*
-                        $svis struct $sname {
-                            $(
-                                $(#[$fmeta])*
-                                $fvis $fname : $fty,
-                            )*
-                            #(#fields,)*
-                        }
-                    }
-                };
+                #macro_body
             }
             #[allow(unused_imports)]
             #vis use #internal as #ident;
@@ -412,6 +421,7 @@ pub fn __entity_chain(input: TokenStream) -> TokenStream {
     if let Some((first, rest)) = next.split_first() {
         quote! {
             #first! {
+                self_path = #first;
                 next = [#(#rest),*];
                 #item
             }
