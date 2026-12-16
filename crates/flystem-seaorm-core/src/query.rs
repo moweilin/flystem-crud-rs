@@ -222,10 +222,6 @@ impl FieldKind {
     }
 }
 
-fn is_false(v: &bool) -> bool {
-    !*v
-}
-
 /// `GET .../_meta` 返回的单字段元信息（统一 `snake_case`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -234,7 +230,8 @@ pub struct QueryFieldMeta {
     #[serde(rename = "type")]
     pub field_type: FieldKind,
     pub column: String,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
     pub tenant_field: bool,
     pub operators: Vec<QueryOp>,
 }
@@ -886,7 +883,6 @@ mod tests {
         assert_eq!(admin.fields.len(), 2);
         let admin_json = serde_json::to_string(&admin).unwrap();
         assert!(admin_json.contains("\"tenant_id\""));
-        assert!(admin_json.contains("\"tenant_field\":true"));
-        assert!(!admin_json.contains("\"tenant_field\":false"));
+        assert!(!admin_json.contains("tenant_field"));
     }
 }
