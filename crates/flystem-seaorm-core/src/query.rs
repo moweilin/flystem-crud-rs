@@ -31,6 +31,7 @@ fn default_sort_dir() -> String {
 
 /// 分页参数（兼容 `currentPage`/`pageSize` 与 `page`/`page_size`）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct QueryPage {
     #[serde(
         rename = "currentPage",
@@ -64,6 +65,7 @@ impl From<QueryPage> for PageSpec {
 
 /// 供 `COUNT` / `EXISTS` 使用的查询条件（`filter` + `sort`）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct JsonQuery {
     #[serde(default)]
     pub filter: Option<FilterNode>,
@@ -73,6 +75,7 @@ pub struct JsonQuery {
 
 /// 供 `PAGE` / `LIST` 使用的分页查询条件（`filter` + `sort` + `page`）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PageJsonQuery {
     #[serde(default)]
     pub filter: Option<FilterNode>,
@@ -97,11 +100,21 @@ impl PageJsonQuery {
 
 /// 过滤树节点：每个 JSON 对象严格对应 `and` / `or` / `not` / 叶子 之一。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged, deny_unknown_fields)]
 pub enum FilterNode {
-    And { and: Vec<FilterNode> },
-    Or { or: Vec<FilterNode> },
-    Not { not: Box<FilterNode> },
+    And {
+        #[cfg_attr(feature = "openapi", schema(no_recursion))]
+        and: Vec<FilterNode>,
+    },
+    Or {
+        #[cfg_attr(feature = "openapi", schema(no_recursion))]
+        or: Vec<FilterNode>,
+    },
+    Not {
+        #[cfg_attr(feature = "openapi", schema(no_recursion))]
+        not: Box<FilterNode>,
+    },
     Leaf {
         field: String,
         op: QueryOp,
@@ -112,6 +125,7 @@ pub enum FilterNode {
 
 /// 支持的过滤操作符（与 `json-query.md` 线名 100% 一致，故意不提供原始 `like`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum QueryOp {
     IsNull,
@@ -132,6 +146,7 @@ pub enum QueryOp {
 
 /// 排序项。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SortSpec {
     pub field: String,
     #[serde(default = "default_sort_dir")]
@@ -179,6 +194,7 @@ impl FieldKind {
 
 /// `GET .../meta` 返回的单字段元信息。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct QueryFieldMeta {
     pub name: String,
@@ -191,6 +207,7 @@ pub struct QueryFieldMeta {
 
 /// `GET .../meta` 或聚合 `GET /api/_meta` 返回的实体查询元信息（与 `json-query.md` §12 形状一致）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct QueryMeta {
     pub entity: String,

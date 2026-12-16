@@ -27,6 +27,9 @@ pub mod storage;
 #[cfg(feature = "system")]
 pub mod system;
 
+#[cfg(feature = "openapi")]
+pub mod openapi;
+
 pub use config::ServerConfig;
 pub use error::ApiError;
 pub use idempotency::{idempotency_middleware, IdempotencyStore};

@@ -8,6 +8,7 @@ use thiserror::Error;
 
 /// 通用分页规格（1-based `page`，`page_size` 自动限幅到 `1..=200`）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PageSpec {
     pub page: u64,
     pub page_size: u64,
@@ -38,6 +39,7 @@ impl PageSpec {
 
 /// 通用分页查询结果。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PagedList<T> {
     pub items: Vec<T>,
     pub total: u64,

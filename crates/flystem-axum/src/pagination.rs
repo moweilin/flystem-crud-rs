@@ -12,6 +12,7 @@ fn default_page_size() -> u64 {
 
 /// 通用分页查询参数（`?page=1&page_size=20`）。
 #[derive(Debug, Clone, Copy, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
 pub struct PageQuery {
     #[serde(default = "default_page")]
     pub page: u64,
@@ -35,6 +36,7 @@ impl PageQuery {
 
 /// 通用分页响应体。
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PageResponse<T> {
     pub items: Vec<T>,
     pub total: u64,
