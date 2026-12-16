@@ -1,7 +1,8 @@
 //! 认证强安全策略（密码复杂度、过期、失败锁定与会话有效期）。
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AuthSecurityPolicy {
     pub password_min_len: usize,
     pub require_upper: bool,

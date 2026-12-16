@@ -7,7 +7,8 @@ Entity-First SeaORM core traits, proc-macros, and auth entities extracted for sh
 - `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`, `BaseModel`).
 - `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[base_model]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
 - `crates/flystem-auth`: Entity-First auth entities (user, role, group, permission, session, OAuth2/OIDC provider & identity, login audit) + Argon2id hashing, password policy & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
-- `crates/flystem-axum`: Axum 0.8 adapters (`ApiError`, `PageQuery`/`PageResponse`, `AuthState`/`HasAuthState`, `CurrentUser`/`OptionalActor` extractors, and drop-in `auth::router()`).
+- `crates/flystem-axum`: Axum 0.8 adapters (`ApiError`, `PageQuery`/`PageResponse`, `AuthState`/`HasAuthState`, `CurrentUser`/`OptionalActor` extractors, drop-in `auth::router()`, and optional `spa` static-files fallback).
+- `crates/flystem-config`: Lightweight TOML config loader (`load_toml_file`, `load_or_default`) and reusable config sections (`ServerConfig`, `DatabaseConfig`, `AuthConfig`) with `defaults < config.toml < env` precedence.
 
 ## 集成方式
 
@@ -33,6 +34,7 @@ flystem-seaorm-core = { path = "libs/flystem-crud-rs/crates/flystem-seaorm-core"
 flystem-seaorm-macros = { path = "libs/flystem-crud-rs/crates/flystem-seaorm-macros" }
 flystem-auth = { path = "libs/flystem-crud-rs/crates/flystem-auth" }
 flystem-axum = { path = "libs/flystem-crud-rs/crates/flystem-axum" }
+flystem-config = { path = "libs/flystem-crud-rs/crates/flystem-config" }
 # 若只需单一数据库驱动，可关闭默认 feature 按需启用：
 # flystem-auth = { path = "libs/flystem-crud-rs/crates/flystem-auth", default-features = false, features = ["postgres"] }
 ```
@@ -59,6 +61,7 @@ flystem-seaorm-core = { git = "https://github.com/moweilin/flystem-crud-rs.git",
 flystem-seaorm-macros = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
 flystem-auth = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
 flystem-axum = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
+flystem-config = { git = "https://github.com/moweilin/flystem-crud-rs.git", tag = "v0.1.0" }
 ```
 
 ## Verification

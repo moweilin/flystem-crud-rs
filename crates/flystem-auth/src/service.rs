@@ -84,15 +84,28 @@ fn sha256_hex(raw: &str) -> String {
     out
 }
 
-/// 启动引导：幂等写入内置角色与默认管理员（读取 `FLYSTEM_AUTH_ADMIN_*` 环境变量）。
-pub async fn bootstrap_from_env(
+/// 启动引导：按显式参数幂等写入内置角色与默认管理员（便于接入 TOML 配置文件）。
+pub async fn bootstrap(
     db: &DatabaseConnection,
-    default_admin_password: &str,
+    admin_user: &str,
+    admin_password: &str,
+    force_change_pw: bool,
 ) -> Result<(), AuthError> {
     seed_builtin_roles(db)
         .await
         .map_err(|e| AuthError::Internal(format!("seed_builtin_roles failed: {e}")))?;
 
+    bootstrap_admin(db, admin_user, admin_password, force_change_pw)
+        .await
+        .map_err(|e| AuthError::Internal(format!("bootstrap_admin failed: {e}")))?;
+    Ok(())
+}
+
+/// 启动引导：幂等写入内置角色与默认管理员（读取 `FLYSTEM_AUTH_ADMIN_*` 环境变量）。
+pub async fn bootstrap_from_env(
+    db: &DatabaseConnection,
+    default_admin_password: &str,
+) -> Result<(), AuthError> {
     let admin_user =
         std::env::var("FLYSTEM_AUTH_ADMIN_USER").unwrap_or_else(|_| "admin".to_string());
     let admin_pass = std::env::var("FLYSTEM_AUTH_ADMIN_PASSWORD")
@@ -101,10 +114,7 @@ pub async fn bootstrap_from_env(
         .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE"))
         .unwrap_or(false);
 
-    bootstrap_admin(db, &admin_user, &admin_pass, force_change)
-        .await
-        .map_err(|e| AuthError::Internal(format!("bootstrap_admin failed: {e}")))?;
-    Ok(())
+    bootstrap(db, &admin_user, &admin_pass, force_change).await
 }
 
 async fn record_login_log(
