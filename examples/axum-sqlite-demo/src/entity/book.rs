@@ -1,8 +1,8 @@
 use sea_orm::entity::prelude::*;
 
-/// 示例图书实体：领域名使用单数 `"book"`，`display_name` 用于 `_meta.label` 与 Swagger UI 友好展示。
+/// 示例图书实体：领域名使用单数 `"book"`，`label` 用于 `_meta.label` 与 Swagger UI 友好展示。
 #[flystem_seaorm_macros::entity(extends(BaseEntity))]
-#[flystem_crud(domain = "book", display_name = "图书")]
+#[flystem_crud(domain = "book", label = "图书")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize, utoipa::ToSchema)]
 #[sea_orm(table_name = "demo_books")]
 pub struct Model {
