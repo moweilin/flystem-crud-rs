@@ -10,7 +10,7 @@
 //!
 //! 行为：
 //! 1. 自动读取模块级全局配置（优先 `flystem-crud.toml`，不存在则回退 `Cargo.toml` 的 `[package.metadata.flystem]`）；
-//! 2. 支持自定义生成目录名（`out_dir`，默认 `"src/modules"`）；
+//! 2. 支持自定义生成目录名（`out_dir`，默认 `"src/crud"`）；
 //! 3. 本地存在 `flystem-codegen` CLI 且未设置 `FLYSTEM_CODEGEN_SKIP=1` 时，直接按内容 diff 生成到 `out_dir`（内容未变则不改 mtime，过期实体文件自动清理）；
 //! 4. 客户交付环境无 `flystem-codegen` CLI（或设置 `FLYSTEM_CODEGEN_SKIP=1`）时，自动跳过生成直接编译现有 `out_dir/mod.rs`；
 //! 5. 自动写入 `$OUT_DIR/flystem_crud_entry.rs`，配合 `flystem_axum::include_crud!()` 零样板接入。
@@ -36,7 +36,7 @@ impl Default for BuildCrudConfig {
         Self {
             entity_dir: None,
             entity_dirs: Vec::new(),
-            out_dir: "src/modules".to_string(),
+            out_dir: "src/crud".to_string(),
             targets: vec!["axum".to_string()],
             openapi: false,
             meta_route: None,
@@ -272,7 +272,7 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let cfg = load_config(&dir);
         assert_eq!(cfg.effective_entity_dirs(), vec!["src".to_string()]);
-        assert_eq!(cfg.out_dir, "src/modules");
+        assert_eq!(cfg.out_dir, "src/crud");
         assert_eq!(cfg.targets, vec!["axum".to_string()]);
         assert!(!cfg.openapi);
         let _ = std::fs::remove_dir_all(&dir);

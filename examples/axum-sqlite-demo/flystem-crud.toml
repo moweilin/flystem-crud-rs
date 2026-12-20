@@ -1,6 +1,6 @@
 # 构建期 CRUD 代码生成配置（运行期 route_prefix 在 config.toml 中配置）
 # entity_dirs = ["src"] # 可选，默认递归扫描 src（自动跳过 out_dir）
 # entity_excludes = ["audit_log", "internal/*"] # 可选，排除个别实体名或路径（支持 * 通配符）
-out_dir = "src/modules"
+# out_dir = "src/crud" # 可选，默认生成到 src/crud
 targets = ["axum"]
 openapi = true
