@@ -926,6 +926,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "flystem-axum-auth-demo"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "flystem-auth",
+ "flystem-axum",
+ "flystem-codegen-build",
+ "flystem-seaorm-core",
+ "flystem-seaorm-macros",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "flystem-axum-sqlite-demo"
 version = "0.1.0"
 dependencies = [
