@@ -2,7 +2,7 @@
 
 #![allow(unused_imports, dead_code)]
 use super::repo;
-use crate::entity::book as entity;
+use crate::entity::note as entity;
 #[allow(unused_imports)]
 use ::sea_orm::entity::prelude::*;
 use ::sea_orm::ConnectionTrait;
@@ -10,17 +10,15 @@ use ::sea_orm::ConnectionTrait;
 #[derive(::utoipa::ToSchema)]
 pub struct CreateDto {
     pub title: String,
-    pub author: String,
-    pub price: Option<f64>,
-    pub enabled: Option<bool>,
+    pub content: String,
+    pub pinned: Option<bool>,
 }
 #[derive(Debug, Clone, Default, ::serde::Deserialize)]
 #[derive(::utoipa::ToSchema)]
 pub struct UpdateDto {
     pub title: Option<String>,
-    pub author: Option<String>,
-    pub price: Option<f64>,
-    pub enabled: Option<bool>,
+    pub content: Option<String>,
+    pub pinned: Option<bool>,
 }
 /// 业务可扩展生命周期钩子（默认空实现，按需覆写校验/副作用）。
 pub trait Hooks: Send + Sync {
@@ -112,12 +110,9 @@ pub async fn create_with_hooks<C: ConnectionTrait, H: Hooks>(
     let mut active = <entity::ActiveModel as Default>::default();
     active.id = ::sea_orm::ActiveValue::Set(::uuid::Uuid::now_v7());
     active.title = ::sea_orm::ActiveValue::Set(dto.title);
-    active.author = ::sea_orm::ActiveValue::Set(dto.author);
-    if let Some(v) = dto.price {
-        active.price = ::sea_orm::ActiveValue::Set(v);
-    }
-    if let Some(v) = dto.enabled {
-        active.enabled = ::sea_orm::ActiveValue::Set(v);
+    active.content = ::sea_orm::ActiveValue::Set(dto.content);
+    if let Some(v) = dto.pinned {
+        active.pinned = ::sea_orm::ActiveValue::Set(v);
     }
     active.deleted_at = ::sea_orm::ActiveValue::Set(0);
     ::flystem_seaorm_core::BaseEntityActive::stamp_create(
@@ -151,14 +146,11 @@ pub async fn update_with_hooks<C: ConnectionTrait, H: Hooks>(
     if let Some(v) = dto.title {
         active.title = ::sea_orm::ActiveValue::Set(v);
     }
-    if let Some(v) = dto.author {
-        active.author = ::sea_orm::ActiveValue::Set(v);
+    if let Some(v) = dto.content {
+        active.content = ::sea_orm::ActiveValue::Set(v);
     }
-    if let Some(v) = dto.price {
-        active.price = ::sea_orm::ActiveValue::Set(v);
-    }
-    if let Some(v) = dto.enabled {
-        active.enabled = ::sea_orm::ActiveValue::Set(v);
+    if let Some(v) = dto.pinned {
+        active.pinned = ::sea_orm::ActiveValue::Set(v);
     }
     ::flystem_seaorm_core::BaseEntityActive::stamp_update(
         &mut active,

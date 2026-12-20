@@ -2,7 +2,7 @@
 
 #![allow(unused_imports, dead_code)]
 use super::service;
-use crate::entity::book as entity;
+use crate::entity::note as entity;
 #[allow(unused_imports)]
 use ::sea_orm::entity::prelude::*;
 pub fn router<S>() -> ::axum::Router<S>
@@ -35,8 +35,8 @@ where
 }
 #[::utoipa::path(
     get,
-    path = "/book",
-    tag = "book",
+    path = "/note",
+    tag = "note",
     params(::flystem_axum::PageQuery),
     responses(
         (
@@ -63,8 +63,8 @@ async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     post,
-    path = "/book/page",
-    tag = "book",
+    path = "/note/page",
+    tag = "note",
     request_body = ::flystem_seaorm_core::query::PageJsonQuery,
     responses(
         (
@@ -86,8 +86,8 @@ async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     post,
-    path = "/book/list",
-    tag = "book",
+    path = "/note/list",
+    tag = "note",
     request_body = ::flystem_seaorm_core::query::PageJsonQuery,
     responses(
         (status = 200, description = "JsonQuery 条件列表", body = [entity::Model])
@@ -103,8 +103,8 @@ async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     post,
-    path = "/book/count",
-    tag = "book",
+    path = "/note/count",
+    tag = "note",
     request_body = ::flystem_seaorm_core::query::JsonQuery,
     responses((status = 200, description = "条件命中计数", body = u64))
 )]
@@ -117,8 +117,8 @@ async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     post,
-    path = "/book/exists",
-    tag = "book",
+    path = "/note/exists",
+    tag = "note",
     request_body = ::flystem_seaorm_core::query::JsonQuery,
     responses((status = 200, description = "条件命中判断", body = bool))
 )]
@@ -131,8 +131,8 @@ async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     get,
-    path = "/book/_meta",
-    tag = "book",
+    path = "/note/_meta",
+    tag = "note",
     responses(
         (
             status = 200,
@@ -151,8 +151,8 @@ async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     post,
-    path = "/book",
-    tag = "book",
+    path = "/note",
+    tag = "note",
     request_body = service::CreateDto,
     responses((status = 201, description = "创建成功", body = entity::Model))
 )]
@@ -174,8 +174,8 @@ async fn handle_create<
 }
 #[::utoipa::path(
     get,
-    path = "/book/{id}",
-    tag = "book",
+    path = "/note/{id}",
+    tag = "note",
     params(("id" = Uuid, Path, description = "主键 ID")),
     responses(
         (status = 200, description = "单条详情", body = entity::Model),
@@ -191,8 +191,8 @@ async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
 }
 #[::utoipa::path(
     put,
-    path = "/book/{id}",
-    tag = "book",
+    path = "/note/{id}",
+    tag = "note",
     params(("id" = Uuid, Path, description = "主键 ID")),
     request_body = service::UpdateDto,
     responses(
@@ -217,8 +217,8 @@ async fn handle_update<
 }
 #[::utoipa::path(
     delete,
-    path = "/book/{id}",
-    tag = "book",
+    path = "/note/{id}",
+    tag = "note",
     params(("id" = Uuid, Path, description = "主键 ID")),
     responses(
         (status = 200, description = "删除成功"),
@@ -240,7 +240,7 @@ async fn handle_delete<
 }
 #[derive(::utoipa::OpenApi)]
 #[openapi(
-    tags((name = "book", description = "图书")),
+    tags((name = "note", description = "笔记")),
     paths(
         handle_list,
         handle_query_page,
@@ -276,7 +276,7 @@ fn entity_openapi() -> ::utoipa::openapi::OpenApi {
     <EntityApiDoc as ::utoipa::OpenApi>::openapi()
 }
 ::flystem_axum::registry::inventory::submit! {
-    ::flystem_axum::registry::CrudRegistration::new("book", "/book", None, router:: <
+    ::flystem_axum::registry::CrudRegistration::new("note", "/note", None, router:: <
     ::flystem_axum::auth::AuthState >, super::repo::query_meta,).with_schema(| sb | sb
     .register(entity::Entity)).with_openapi(entity_openapi)
 }
