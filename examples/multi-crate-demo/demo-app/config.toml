@@ -1,0 +1,15 @@
+[server]
+host = "127.0.0.1"
+port = 3001
+
+[database]
+url = "sqlite::memory:"
+
+[app]
+route_prefix = "/api"
+auth_route = "/auth"
+meta_route = "/_meta"
+swagger_enabled = true
+swagger_docs_path = "/_docs"
+swagger_json_path = "/_openapi.json"
+auto_sync_schema = true

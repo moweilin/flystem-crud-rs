@@ -206,7 +206,7 @@ fn find_codegen_cli(manifest_dir: &Path) -> Option<PathBuf> {
     }
 
     let mut candidates = Vec::new();
-    for ancestor in manifest_dir.ancestors().take(5) {
+    for ancestor in manifest_dir.ancestors().take(8) {
         candidates.push(ancestor.join("libs/flystem-codegen/target/release").join(bin_name));
         candidates.push(ancestor.join("libs/flystem-codegen/target/debug").join(bin_name));
         candidates.push(ancestor.join("flystem-codegen/target/release").join(bin_name));

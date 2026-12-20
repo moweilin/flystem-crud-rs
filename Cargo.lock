@@ -961,6 +961,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "flystem-demo-catalog"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "flystem-axum",
+ "flystem-codegen-build",
+ "flystem-seaorm-core",
+ "flystem-seaorm-macros",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "flystem-demo-member"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "flystem-axum",
+ "flystem-codegen-build",
+ "flystem-seaorm-core",
+ "flystem-seaorm-macros",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "flystem-multi-crate-demo"
+version = "0.1.0"
+dependencies = [
+ "flystem-axum",
+ "flystem-demo-catalog",
+ "flystem-demo-member",
+ "sea-orm",
+ "tokio",
+]
+
+[[package]]
 name = "flystem-seaorm-core"
 version = "0.1.0"
 dependencies = [

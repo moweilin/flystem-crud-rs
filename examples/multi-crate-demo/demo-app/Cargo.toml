@@ -1,0 +1,13 @@
+[package]
+name = "flystem-multi-crate-demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+flystem-axum = { path = "../../../crates/flystem-axum", features = ["auth", "openapi"] }
+flystem-demo-catalog = { path = "../demo-catalog" }
+flystem-demo-member = { path = "../demo-member" }
+sea-orm = { workspace = true, features = ["sqlx-sqlite"] }
+tokio = { version = "1", features = ["full"] }

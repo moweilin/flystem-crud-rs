@@ -1,0 +1,21 @@
+[package]
+name = "flystem-demo-member"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[build-dependencies]
+flystem-codegen-build = { path = "../../../crates/flystem-codegen-build" }
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+flystem-axum = { path = "../../../crates/flystem-axum", features = ["auth", "openapi"] }
+flystem-seaorm-core = { path = "../../../crates/flystem-seaorm-core", features = ["crud", "openapi"] }
+flystem-seaorm-macros = { path = "../../../crates/flystem-seaorm-macros" }
+sea-orm = { workspace = true, features = ["sqlx-sqlite"] }
+serde.workspace = true
+serde_json.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
