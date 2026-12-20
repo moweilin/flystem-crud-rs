@@ -52,11 +52,12 @@ where
             "/dict/types/{id}",
             put(handle_update_dict_type::<S>).delete(handle_delete_dict_type::<S>),
         )
-        .route("/dict/items/{type_code}", get(handle_list_dict_items::<S>))
         .route("/dict/items", post(handle_create_dict_item::<S>))
         .route(
             "/dict/items/{id}",
-            put(handle_update_dict_item::<S>).delete(handle_delete_dict_item::<S>),
+            get(handle_list_dict_items::<S>)
+                .put(handle_update_dict_item::<S>)
+                .delete(handle_delete_dict_item::<S>),
         )
         // Setting
         .route("/settings/public", get(handle_public_settings::<S>))
