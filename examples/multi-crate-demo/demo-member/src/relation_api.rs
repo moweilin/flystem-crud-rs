@@ -8,7 +8,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use flystem_axum::auth::{AuthState, HasCrudState};
 use flystem_axum::ApiError;
-use flystem_demo_catalog::entity::book;
+use flystem_example_catalog::entity::book;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde::Serialize;
 use uuid::Uuid;

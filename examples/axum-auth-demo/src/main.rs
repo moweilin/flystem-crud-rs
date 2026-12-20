@@ -1,6 +1,5 @@
-mod entity;
-
-flystem_axum::include_crud!();
+// 复用共享领域库 `flystem-example-catalog`（内含 `book` 实体及 `perm = "demo:book"` RBAC 校验）
+extern crate flystem_example_catalog;
 
 use chrono::Utc;
 use flystem_auth::{AuthSecurityPolicy, CreateUserInput};

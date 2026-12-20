@@ -9,9 +9,9 @@ members = [
     "crates/flystem-seaorm-macros",
     "crates/flystem-storage",
     "crates/flystem-system",
+    "examples/common/catalog",
     "examples/axum-sqlite-demo",
     "examples/axum-auth-demo",
-    "examples/multi-crate-demo/demo-catalog",
     "examples/multi-crate-demo/demo-member",
     "examples/multi-crate-demo/demo-app",
 ]

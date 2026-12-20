@@ -110,6 +110,70 @@ where
     }
 }
 
+/// 面向生成 CRUD 接口的认证与权限提取器：
+/// - `auth_required == true` 时强制校验 Bearer 令牌（401）与 RBAC 权限码（403）；
+/// - `auth_required == false` 时放行匿名访问（若携带有效令牌仍会解析用户并回填操作人审计列）。
+#[derive(Debug, Clone)]
+pub struct CrudAuth {
+    pub user: Option<AuthUser>,
+    pub auth_required: bool,
+}
+
+impl CrudAuth {
+    pub fn require_permission(&self, perm: &str) -> Result<(), ApiError> {
+        if !self.auth_required {
+            return Ok(());
+        }
+        let user = self
+            .user
+            .as_ref()
+            .ok_or_else(|| ApiError::unauthorized("缺少认证令牌或登录会话已过期"))?;
+        if user.has_permission(perm) {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(format!("缺少权限 `{perm}`")))
+        }
+    }
+
+    pub fn has_permission(&self, perm: &str) -> bool {
+        if !self.auth_required {
+            return true;
+        }
+        self.user.as_ref().is_some_and(|u| u.has_permission(perm))
+    }
+
+    pub fn actor_id(&self) -> Option<Uuid> {
+        self.user.as_ref().map(|u| u.user.id)
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.user.as_ref().is_some_and(|u| u.is_admin())
+    }
+}
+
+impl<S> FromRequestParts<S> for CrudAuth
+where
+    S: HasAuthState + Send + Sync,
+{
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let auth = state.auth_state();
+        let mut resolved = None;
+        if let Some(token) = extract_bearer_token(&parts.headers) {
+            if let Ok(Some(user)) =
+                service::authenticate_token(&auth.db, &auth.policy, token).await
+            {
+                resolved = Some(user);
+            }
+        }
+        Ok(Self {
+            user: resolved,
+            auth_required: auth.auth_required,
+        })
+    }
+}
+
 /// 可选认证用户提取器（不强制 401，适用于聚合 `GET /api/_meta` 按权限过滤可见实体）。
 #[derive(Debug, Clone)]
 pub struct OptionalUser(pub Option<AuthUser>);

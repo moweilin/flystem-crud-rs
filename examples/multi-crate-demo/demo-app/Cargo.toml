@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 flystem-axum = { path = "../../../crates/flystem-axum", features = ["auth", "openapi"] }
-flystem-demo-catalog = { path = "../demo-catalog" }
+flystem-example-catalog = { path = "../../common/catalog" }
 flystem-demo-member = { path = "../demo-member" }
 sea-orm = { workspace = true, features = ["sqlx-sqlite"] }
 tokio = { version = "1", features = ["full"] }

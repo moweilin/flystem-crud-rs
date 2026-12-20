@@ -10,7 +10,7 @@ use axum::{Json, Router};
 use flystem_seaorm_core::query::QueryMeta;
 use sea_orm::{DatabaseConnection, DbErr, schema::SchemaBuilder};
 
-use crate::auth::{AuthState, OptionalUser};
+use crate::auth::{AuthState, CrudAuth};
 
 pub use inventory;
 
@@ -121,7 +121,7 @@ pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Rou
         let prefix_for_meta = prefix.clone();
         router = router.route(
             &full_meta,
-            get(move |user: OptionalUser| {
+            get(move |user: CrudAuth| {
                 let p = prefix_for_meta.clone();
                 async move { handle_auto_meta(user, &p) }
             }),
@@ -134,7 +134,7 @@ pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Rou
     router.with_state(auth)
 }
 
-fn handle_auto_meta(user: OptionalUser, route_prefix: &str) -> Json<Vec<QueryMeta>> {
+fn handle_auto_meta(user: CrudAuth, route_prefix: &str) -> Json<Vec<QueryMeta>> {
     let is_admin = user.is_admin();
     let items = registered_entities()
         .into_iter()

@@ -3,13 +3,14 @@
 演示将不同业务领域的实体拆分到独立 crate，并展示**跨 crate 的 SeaORM 2 `Relation` 联查**与零样板自注册汇聚：
 
 ```text
-multi-crate-demo/
-├── demo-catalog/   # 图书域 crate（domain = "book"）→ 自动生成 src/crud/book/
-├── demo-member/    # 会员域 crate（domain = "member", "borrow_record"）→ 自动生成 src/crud/
-│                   #   - borrow_record 含同 crate 关联 BelongsTo<member::Entity>
-│                   #   - borrow_record 含跨 crate 关联 BelongsTo<flystem_demo_catalog::entity::book::Entity>
-│                   #   - relation_api 提供跨 crate JOIN 查询：GET /api/member/{id}/borrowed-books
-└── demo-app/       # 极简启动 crate（零实体、零 build.rs，自动汇聚所有领域）
+examples/
+├── common/catalog/     # 共享图书领域库（flystem-example-catalog，domain = "book", perm = "demo:book"）
+└── multi-crate-demo/
+    ├── demo-member/    # 会员域 crate（domain = "member", "borrow_record"）→ 自动生成 src/crud/
+    │                   #   - borrow_record 含同 crate 关联 BelongsTo<member::Entity>
+    │                   #   - borrow_record 含跨 crate 关联 BelongsTo<flystem_example_catalog::entity::book::Entity>
+    │                   #   - relation_api 提供跨 crate JOIN 查询：GET /api/member/{id}/borrowed-books
+    └── demo-app/       # 极简启动 crate（零实体、零 build.rs，[auth] required = false 自动放行）
 ```
 
 ## 启动方式

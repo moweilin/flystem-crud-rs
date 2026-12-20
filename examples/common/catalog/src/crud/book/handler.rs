@@ -49,7 +49,7 @@ where
 )]
 async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Query(page): ::axum::extract::Query<::flystem_axum::PageQuery>,
 ) -> Result<
     ::axum::Json<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
@@ -80,7 +80,7 @@ async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
 )]
 async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
 ) -> Result<
     ::axum::Json<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
@@ -102,7 +102,7 @@ async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
 )]
 async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
 ) -> Result<::axum::Json<Vec<entity::Model>>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
@@ -120,7 +120,7 @@ async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
 )]
 async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
 ) -> Result<::axum::Json<u64>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
@@ -137,7 +137,7 @@ async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
 )]
 async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
 ) -> Result<::axum::Json<bool>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
@@ -158,7 +158,7 @@ async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
     security(("bearer_auth" = []))
 )]
 async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>(
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
 ) -> Result<
     ::axum::Json<::flystem_seaorm_core::query::QueryMeta>,
     ::flystem_axum::ApiError,
@@ -180,14 +180,14 @@ async fn handle_create<
 >(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Extension(hooks): ::axum::Extension<::std::sync::Arc<H>>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(dto): ::axum::Json<service::CreateDto>,
 ) -> Result<
     (::axum::http::StatusCode, ::axum::Json<entity::Model>),
     ::flystem_axum::ApiError,
 > {
     user.require_permission("demo:book:write")?;
-    let actor_id = Some(user.0.user.id);
+    let actor_id = user.actor_id();
     let db = state.crud_db();
     let created = service::create_with_hooks(&db, dto, actor_id, hooks.as_ref()).await?;
     Ok((::axum::http::StatusCode::CREATED, ::axum::Json(created)))
@@ -205,7 +205,7 @@ async fn handle_create<
 )]
 async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
 ) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
@@ -230,12 +230,12 @@ async fn handle_update<
 >(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Extension(hooks): ::axum::Extension<::std::sync::Arc<H>>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
     ::axum::Json(dto): ::axum::Json<service::UpdateDto>,
 ) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:write")?;
-    let actor_id = Some(user.0.user.id);
+    let actor_id = user.actor_id();
     let db = state.crud_db();
     let updated = service::update_with_hooks(&db, id, dto, actor_id, hooks.as_ref())
         .await?;
@@ -258,11 +258,11 @@ async fn handle_delete<
 >(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     ::axum::Extension(hooks): ::axum::Extension<::std::sync::Arc<H>>,
-    user: ::flystem_axum::auth::CurrentUser,
+    user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
 ) -> Result<::axum::Json<::serde_json::Value>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:write")?;
-    let actor_id = Some(user.0.user.id);
+    let actor_id = user.actor_id();
     let db = state.crud_db();
     service::delete_with_hooks(&db, id, actor_id, hooks.as_ref()).await?;
     Ok(::axum::Json(::serde_json::json!({ "ok" : true })))
