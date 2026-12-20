@@ -16,6 +16,9 @@ pub struct Model {
     pub enabled: bool,
     #[sea_orm(default_value = 0)]
     pub deleted_at: i64,
+    /// 同 crate 一对多关联：该会员的全部借阅记录
+    #[sea_orm(has_many)]
+    pub borrow_records: HasMany<super::borrow_record::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

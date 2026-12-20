@@ -12,6 +12,7 @@ flystem-codegen-build = { path = "../../../crates/flystem-codegen-build" }
 axum.workspace = true
 chrono.workspace = true
 flystem-axum = { path = "../../../crates/flystem-axum", features = ["auth", "openapi"] }
+flystem-demo-catalog = { path = "../demo-catalog" }
 flystem-seaorm-core = { path = "../../../crates/flystem-seaorm-core", features = ["crud", "openapi"] }
 flystem-seaorm-macros = { path = "../../../crates/flystem-seaorm-macros" }
 sea-orm = { workspace = true, features = ["sqlx-sqlite"] }

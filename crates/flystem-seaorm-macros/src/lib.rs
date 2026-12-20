@@ -281,6 +281,26 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
             .into();
     };
 
+    if with_schema_attr {
+        for field in named.named.iter_mut() {
+            let is_rel = matches!(
+                &field.ty,
+                syn::Type::Path(tp)
+                    if tp
+                        .path
+                        .segments
+                        .last()
+                        .is_some_and(|seg| matches!(
+                            seg.ident.to_string().as_str(),
+                            "BelongsTo" | "HasOne" | "HasMany"
+                        ))
+            );
+            if is_rel && !field.attrs.iter().any(|a| a.path().is_ident("schema")) {
+                field.attrs.push(syn::parse_quote!(#[schema(ignore)]));
+            }
+        }
+    }
+
     named
         .named
         .extend(args.builtin_fields.iter().map(|f| f.field_def(with_schema_attr)));

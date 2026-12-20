@@ -985,6 +985,7 @@ dependencies = [
  "chrono",
  "flystem-axum",
  "flystem-codegen-build",
+ "flystem-demo-catalog",
  "flystem-seaorm-core",
  "flystem-seaorm-macros",
  "sea-orm",

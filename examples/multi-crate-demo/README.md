@@ -1,11 +1,14 @@
-# `multi-crate-demo`（多 Crate 跨模块自注册示例）
+# `multi-crate-demo`（多 Crate 跨模块自注册 + 跨 Crate 关联示例）
 
-演示将不同业务领域的实体拆分到独立 crate，由一个极简启动应用 `demo-app` 自动汇聚路由、建表、聚合 `/_meta` 与 Swagger UI，无需在主应用中逐一手动注册：
+演示将不同业务领域的实体拆分到独立 crate，并展示**跨 crate 的 SeaORM 2 `Relation` 联查**与零样板自注册汇聚：
 
 ```text
 multi-crate-demo/
 ├── demo-catalog/   # 图书域 crate（domain = "book"）→ 自动生成 src/crud/book/
-├── demo-member/    # 会员域 crate（domain = "member"）→ 自动生成 src/crud/member/
+├── demo-member/    # 会员域 crate（domain = "member", "borrow_record"）→ 自动生成 src/crud/
+│                   #   - borrow_record 含同 crate 关联 BelongsTo<member::Entity>
+│                   #   - borrow_record 含跨 crate 关联 BelongsTo<flystem_demo_catalog::entity::book::Entity>
+│                   #   - relation_api 提供跨 crate JOIN 查询：GET /api/member/{id}/borrowed-books
 └── demo-app/       # 极简启动 crate（零实体、零 build.rs，自动汇聚所有领域）
 ```
 
@@ -19,6 +22,8 @@ cargo run
 启动后访问：
 - Swagger UI：`http://127.0.0.1:3001/api/_docs`
 - OpenAPI JSON：`http://127.0.0.1:3001/api/_openapi.json`
-- 跨 Crate 聚合元信息：`http://127.0.0.1:3001/api/_meta`（自动包含 `book` 与 `member`）
+- 跨 Crate 聚合元信息：`http://127.0.0.1:3001/api/_meta`（自动包含 `book`、`borrow_record`、`member`）
 - 图书 CRUD：`http://127.0.0.1:3001/api/book`
 - 会员 CRUD：`http://127.0.0.1:3001/api/member`
+- 借阅记录 CRUD：`http://127.0.0.1:3001/api/borrow_record`
+- 跨 Crate 关联联查：`GET http://127.0.0.1:3001/api/member/{id}/borrowed-books`

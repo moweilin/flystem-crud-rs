@@ -104,6 +104,7 @@ pub struct FlystemApp {
     db: Option<DatabaseConnection>,
     init_hooks: Vec<InitHook>,
     extra_routers: Vec<Router>,
+    api_routers: Vec<Router<AuthState>>,
 }
 
 impl FlystemApp {
@@ -123,6 +124,7 @@ impl FlystemApp {
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
+            api_routers: Vec::new(),
         })
     }
 
@@ -138,6 +140,7 @@ impl FlystemApp {
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
+            api_routers: Vec::new(),
         })
     }
 
@@ -153,6 +156,7 @@ impl FlystemApp {
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
+            api_routers: Vec::new(),
         }
     }
 
@@ -223,6 +227,12 @@ impl FlystemApp {
         self
     }
 
+    /// 挂载需要 `AuthState`（含数据库连接）并自动套用运行期 `route_prefix` 的业务扩展路由。
+    pub fn with_api_router(mut self, router: Router<AuthState>) -> Self {
+        self.api_routers.push(router);
+        self
+    }
+
     /// 完成全部初始化并启动 HTTP 服务（含日志初始化、自动建表与优雅停机）。
     pub async fn run(self) -> Result<(), Box<dyn std::error::Error>> {
         let _ = tracing_subscriber::fmt()
@@ -269,8 +279,22 @@ impl FlystemApp {
             let full_auth = registry::join_route(&prefix, &self.config.app.auth_route);
             app = app.nest(
                 &full_auth,
-                auth::router::<AuthState>().with_state(auth_state),
+                auth::router::<AuthState>().with_state(auth_state.clone()),
             );
+        }
+
+        if !self.api_routers.is_empty() {
+            let mut api_sub = Router::<AuthState>::new();
+            for r in self.api_routers {
+                api_sub = api_sub.merge(r);
+            }
+            let stateful = api_sub.with_state(auth_state);
+            let p = prefix.trim().trim_matches('/');
+            if p.is_empty() {
+                app = app.merge(stateful);
+            } else {
+                app = app.nest(&format!("/{p}"), stateful);
+            }
         }
 
         #[cfg(feature = "openapi")]
