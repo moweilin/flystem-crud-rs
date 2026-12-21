@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/flystem-auth",
     "crates/flystem-axum",
+    "crates/flystem-codegen",
     "crates/flystem-codegen-build",
     "crates/flystem-config",
     "crates/flystem-seaorm-core",

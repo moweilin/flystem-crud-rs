@@ -1,0 +1,3 @@
+[submodule "crates/flystem-codegen"]
+	path = crates/flystem-codegen
+	url = https://gitee.com/moweilin/flystem-codegen.git
