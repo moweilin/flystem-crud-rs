@@ -1,0 +1,5 @@
+# flystem-system 构建期 CRUD 代码生成配置（仅生成框架无关 Repo + Service 层）
+out_dir = "src/crud"
+targets = ["axum"]
+openapi = false
+default_layers = ["Repo", "Service"]

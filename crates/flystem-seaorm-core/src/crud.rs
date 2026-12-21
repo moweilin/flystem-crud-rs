@@ -130,6 +130,8 @@ pub enum CrudError {
     #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
+    Unauthorized(String),
+    #[error("{0}")]
     Forbidden(String),
     #[error("数据库错误: {0}")]
     Db(#[from] DbErr),
@@ -150,6 +152,10 @@ impl CrudError {
         Self::Conflict(msg.into())
     }
 
+    pub fn unauthorized(msg: impl Into<String>) -> Self {
+        Self::Unauthorized(msg.into())
+    }
+
     pub fn forbidden(msg: impl Into<String>) -> Self {
         Self::Forbidden(msg.into())
     }
@@ -164,6 +170,7 @@ impl CrudError {
             Self::BadRequest(_) => "BAD_REQUEST",
             Self::NotFound(_) => "NOT_FOUND",
             Self::Conflict(_) => "CONFLICT",
+            Self::Unauthorized(_) => "UNAUTHORIZED",
             Self::Forbidden(_) => "FORBIDDEN",
             Self::Db(_) => "DB_ERROR",
             Self::Internal(_) => "INTERNAL",

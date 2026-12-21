@@ -1,3 +1,38 @@
-/target
+# Rust (workspace root & standalone sub-crates)
+target/
 **/*.rs.bk
+*.pdb
+
+# Java / Gradle / Maven (root & all nested modules)
+build/
+.gradle/
+out/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Frontend / Node (if any demo UI builds locally)
+node_modules/
+.svelte-kit/
+dist/
+
+# Local environment, databases & logs
 .env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db

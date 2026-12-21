@@ -9,6 +9,100 @@ pub mod query;
 
 pub use config::DatabaseConfig;
 
+#[cfg(all(feature = "user-id-i64", feature = "user-id-string"))]
+compile_error!("features `user-id-i64` and `user-id-string` are mutually exclusive");
+
+#[cfg(all(feature = "tenant-id-i64", feature = "tenant-id-string"))]
+compile_error!("features `tenant-id-i64` and `tenant-id-string` are mutually exclusive");
+
+/// 编译期统一配置的用户 ID 强类型（默认 `uuid::Uuid`，可通过 `user-id-i64` / `user-id-string` 切换）。
+#[cfg(feature = "user-id-i64")]
+pub type UserId = i64;
+#[cfg(feature = "user-id-string")]
+pub type UserId = String;
+#[cfg(all(
+    feature = "crud",
+    not(any(feature = "user-id-i64", feature = "user-id-string"))
+))]
+pub type UserId = ::uuid::Uuid;
+
+/// 编译期统一配置的租户 ID 强类型（默认 `uuid::Uuid`，可通过 `tenant-id-i64` / `tenant-id-string` 切换）。
+#[cfg(feature = "tenant-id-i64")]
+pub type TenantId = i64;
+#[cfg(feature = "tenant-id-string")]
+pub type TenantId = String;
+#[cfg(all(
+    feature = "crud",
+    not(any(feature = "tenant-id-i64", feature = "tenant-id-string"))
+))]
+pub type TenantId = ::uuid::Uuid;
+
+/// 将字符串解析为当前编译期配置的 [`UserId`]。
+#[cfg(any(feature = "crud", feature = "user-id-i64", feature = "user-id-string"))]
+pub fn parse_user_id(raw: &str) -> Option<UserId> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    #[cfg(feature = "user-id-i64")]
+    {
+        trimmed.parse::<i64>().ok()
+    }
+    #[cfg(feature = "user-id-string")]
+    {
+        Some(trimmed.to_string())
+    }
+    #[cfg(not(any(feature = "user-id-i64", feature = "user-id-string")))]
+    {
+        ::uuid::Uuid::parse_str(trimmed).ok()
+    }
+}
+
+/// 将字符串解析为当前编译期配置的 [`TenantId`]。
+#[cfg(any(feature = "crud", feature = "tenant-id-i64", feature = "tenant-id-string"))]
+pub fn parse_tenant_id(raw: &str) -> Option<TenantId> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    #[cfg(feature = "tenant-id-i64")]
+    {
+        trimmed.parse::<i64>().ok()
+    }
+    #[cfg(feature = "tenant-id-string")]
+    {
+        Some(trimmed.to_string())
+    }
+    #[cfg(not(any(feature = "tenant-id-i64", feature = "tenant-id-string")))]
+    {
+        ::uuid::Uuid::parse_str(trimmed).ok()
+    }
+}
+
+/// 将 `uuid::Uuid`（如 `flystem-auth` 的用户 ID）转换为当前编译期配置的 [`UserId`]。
+#[cfg(feature = "crud")]
+pub fn user_id_from_uuid(id: ::uuid::Uuid) -> Option<UserId> {
+    #[cfg(feature = "user-id-i64")]
+    {
+        let _ = id;
+        None
+    }
+    #[cfg(feature = "user-id-string")]
+    {
+        Some(id.to_string())
+    }
+    #[cfg(not(any(feature = "user-id-i64", feature = "user-id-string")))]
+    {
+        Some(id)
+    }
+}
+
+/// 多租户隔离能力（对应 `tenant_id` 列）。
+pub trait TenantScoped {
+    type Id;
+    fn tenant_id(&self) -> Option<Self::Id>;
+}
+
 /// 创建时间能力（对应 `created_at` 列）。
 pub trait CreatedAt {
     type Time;

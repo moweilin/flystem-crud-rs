@@ -10,7 +10,7 @@ use ::sea_orm::{
 /// 链接期全局唯一性守卫：若本 crate 或任何依赖 crate 中存在同名 `domain`，链接器将直接报错。
 #[doc(hidden)]
 #[used]
-#[export_name = "__flystem_crud_domain_member"]
+#[unsafe(export_name = "__flystem_crud_domain_member")]
 pub static __FLYSTEM_DOMAIN_GUARD: u8 = 0;
 /// 实体可查询字段常量清单（直接绑定 `entity::Column` 与流式 `JsonQuery` 构造器）。
 pub struct QueryField;

@@ -3,6 +3,7 @@ use crate::{DisplayName, Enabled, SoftDelete};
 
 /// OAuth2 / OIDC 外部身份提供方实体。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]
+#[flystem_crud(domain = "auth_oauth_provider", display_name = "OAuth身份源", route = "/auth/oauth-providers", perm = "sys:oauth")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "oauth_providers")]
 pub struct Model {

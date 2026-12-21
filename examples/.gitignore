@@ -1,0 +1,9 @@
+# 示例目录不提交编译产出的原生动态库（由 cargo build --release 本地按需构建）
+*.dll
+*.so
+*.dylib
+**/META-INF/native/
+
+# 示例目录不提交由 flystem-codegen 自动生成的 Rust CRUD 与 Java Starter 代码
+**/src/crud/
+**/*-ffi-spring-boot-starter/

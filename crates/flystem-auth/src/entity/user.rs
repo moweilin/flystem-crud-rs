@@ -3,6 +3,7 @@ use crate::{DisplayName, Enabled, SoftDelete};
 
 /// 用户实体：本地账号（argon2id 口令哈希）与外部身份源账号统一抽象。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_AUTH_TABLE_PREFIX")]
+#[flystem_crud(domain = "auth_user", display_name = "用户", route = "/auth/users", perm = "sys:user")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "users")]
 pub struct Model {

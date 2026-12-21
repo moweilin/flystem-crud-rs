@@ -198,6 +198,22 @@ pub enum FieldKind {
     Other,
 }
 
+/// 当前编译期配置的用户 ID 对应的 [`FieldKind`]（随 `user-id-*` feature 自动切换）。
+#[cfg(feature = "user-id-i64")]
+pub const USER_ID_FIELD_KIND: FieldKind = FieldKind::Int;
+#[cfg(feature = "user-id-string")]
+pub const USER_ID_FIELD_KIND: FieldKind = FieldKind::String;
+#[cfg(not(any(feature = "user-id-i64", feature = "user-id-string")))]
+pub const USER_ID_FIELD_KIND: FieldKind = FieldKind::Uuid;
+
+/// 当前编译期配置的租户 ID 对应的 [`FieldKind`]（随 `tenant-id-*` feature 自动切换）。
+#[cfg(feature = "tenant-id-i64")]
+pub const TENANT_ID_FIELD_KIND: FieldKind = FieldKind::Int;
+#[cfg(feature = "tenant-id-string")]
+pub const TENANT_ID_FIELD_KIND: FieldKind = FieldKind::String;
+#[cfg(not(any(feature = "tenant-id-i64", feature = "tenant-id-string")))]
+pub const TENANT_ID_FIELD_KIND: FieldKind = FieldKind::Uuid;
+
 impl FieldKind {
     /// 按 `json-query.md` 规则返回该类型族允许的操作符白名单。
     pub fn allowed_ops(self) -> &'static [QueryOp] {

@@ -3,6 +3,16 @@
 
 pub mod cache;
 pub mod config;
+#[cfg(all(
+    feature = "dict",
+    feature = "setting",
+    feature = "audit",
+    feature = "menu",
+    feature = "notice"
+))]
+pub mod crud {
+    include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));
+}
 pub mod entity;
 pub mod permissions;
 pub mod service;

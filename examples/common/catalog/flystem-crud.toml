@@ -1,3 +1,8 @@
-# 构建期 CRUD 代码生成配置（默认生成到 src/crud）
-targets = ["axum"]
+# 构建期多目标 CRUD 代码生成配置：
+# - `axum` 由 `#[cfg(feature = "axum")]` 门控（供 Rust Axum 示例使用）；
+# - `ffi` 由 `#[cfg(feature = "ffi")]` 门控（供 Java Spring Boot FFI cdylib 零原生驱动复用）；
+# - `repo` / `service` 100% 共享。
+targets = ["axum", "ffi"]
 openapi = true
+# 共享 rlib 不直接导出 C ABI 符号，由最终 cdylib 壳聚合导出，支持多 crate FFI 实体共存
+ffi_export_c_abi = false

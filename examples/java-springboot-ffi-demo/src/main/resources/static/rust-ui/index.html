@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flystem Rust FFI 内嵌图书管理</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #f8fafc; }
+    body { margin: 0; padding: 20px; }
+    body.embed { padding: 12px; background: transparent; }
+    body.embed header { display: none; }
+    .container { max-width: 960px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .badge { background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    form { display: flex; gap: 8px; flex-wrap: wrap; }
+    input { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; font-size: 14px; }
+    button.danger { background: #dc2626; padding: 4px 10px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #f1f5f9; }
+    th { color: #64748b; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h2 style="margin:0">图书管理（同源内嵌页面 → Rust FFI）</h2>
+      <span id="budgetBadge" class="badge">配额加载中...</span>
+    </header>
+
+    <div class="card">
+      <form id="createForm">
+        <input id="title" placeholder="书名" required />
+        <input id="author" placeholder="作者" required />
+        <input id="price" type="number" step="0.01" value="39.9" placeholder="价格" required />
+        <button type="submit">新增图书（直通 Rust）</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>书名</th><th>作者</th><th>价格</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    if (new URLSearchParams(location.search).get('embed') === '1') {
+      document.body.classList.add('embed');
+    }
+
+    async function loadBudget() {
+      const res = await fetch('/api/runtime/budget');
+      if (res.ok) {
+        const b = await res.json();
+        document.getElementById('budgetBadge').textContent =
+          `总配额 ${b.totalBudget} | Rust ${b.rustActiveThreads} | Java上限 ${b.javaMaxPoolSize}`;
+      }
+    }
+
+    async function loadBooks() {
+      const res = await fetch('/api/book?page=1&page_size=50');
+      const data = await res.json();
+      const tbody = document.getElementById('rows');
+      tbody.innerHTML = (data.items || []).map(item => `
+        <tr>
+          <td>${item.title}</td>
+          <td>${item.author}</td>
+          <td>￥${Number(item.price).toFixed(2)}</td>
+          <td>${item.enabled ? '上架' : '下架'}</td>
+          <td><button class="danger" onclick="removeBook('${item.id}')">删除</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function removeBook(id) {
+      await fetch('/api/book/' + encodeURIComponent(id), { method: 'DELETE' });
+      await loadBooks();
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await fetch('/api/book', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: document.getElementById('title').value,
+          author: document.getElementById('author').value,
+          price: Number(document.getElementById('price').value),
+          enabled: true
+        })
+      });
+      e.target.reset();
+      await loadBooks();
+    });
+
+    loadBudget();
+    loadBooks();
+  </script>
+</body>
+</html>

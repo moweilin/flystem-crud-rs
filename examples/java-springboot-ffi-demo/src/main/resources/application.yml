@@ -1,0 +1,51 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: java-springboot-ffi-demo
+  datasource:
+    # H2 MySQL 兼容模式：避免 H2 不支持 PostgreSQL INSERT ... RETURNING 语法，同时兼容 JPA 与 SeaORM mysql 方言
+    url: jdbc:h2:mem:flystem_ffi;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+flystem:
+  ffi:
+    # 原生共享库已内置于 rust-ffi-spring-boot-starter JAR（win32-x86-64 / linux-x86-64），无需配置 library-path
+    backend: mysql
+    auth:
+      # 设为 true 时，Rust ffi::dispatch 将严格按 catalog 中声明的 perm="demo:book" 校验 demo:book:read/write
+      required: false
+    http:
+      # Web 请求按路径前缀直通进程内 Rust Axum Router（不自动包 Spring 事务，由 SeaORM 自主管理）
+      enabled: true
+      path-prefixes:
+        - /api/book
+        - /api/reading_note
+        - /api/_meta
+        - /api/rust
+    ui:
+      # 同源静态前端托管与 SPA Fallback（访问 /rust-ui 或 /rust-ui/book，支持 ?embed=1 嵌入老后台 iframe）
+      enabled: true
+      path-prefix: /rust-ui
+      resource-location: classpath:/static/rust-ui/
+    budget:
+      # Java 线程池 + Rust Tokio 共享总限额（如总限额 200：Rust 占 10 → Java 190；Rust 回收至 8 → Java 192）
+      total: 200
+      java-core: 16
+      min-java: 4
+      queue-capacity: 256
+    runtime:
+      # 通道 B：Rust Tokio 常驻 worker（建议 2~4）+ 可自动回收的 blocking 线程
+      worker-threads: 4
+      max-blocking-threads: 32
+      keep-alive-secs: 15

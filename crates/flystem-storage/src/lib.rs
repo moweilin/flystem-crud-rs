@@ -1,6 +1,9 @@
 //! 统一文件存储模块（Local + S3 兼容对象存储 + `sys_files` / `sys_file_refs` 引用追踪 + 防竞态 GC）。
 
 pub mod config;
+pub mod crud {
+    include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));
+}
 pub mod entity;
 pub mod refs;
 pub mod service;

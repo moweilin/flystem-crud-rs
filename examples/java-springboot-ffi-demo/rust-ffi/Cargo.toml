@@ -1,0 +1,32 @@
+[workspace]
+
+[package]
+name = "flystem-book-ffi"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Embedded Rust cdylib aggregating shared catalog (book) and FFI-only entity (reading_note) for examples/java-springboot-ffi-demo"
+
+[lib]
+name = "flystem_book_ffi"
+crate-type = ["cdylib"]
+
+[features]
+# 供 Gradle / Maven 构建任务传入 `cargo build --features skip-java`，跳过 Java Starter 重复生成
+skip-java = []
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["json", "query"] }
+chrono = { version = "0.4", features = ["serde"] }
+flystem-example-catalog = { path = "../../common/catalog", default-features = false, features = ["ffi"] }
+flystem-ffi = { path = "../../../crates/flystem-ffi", features = ["http"] }
+flystem-seaorm-core = { path = "../../../crates/flystem-seaorm-core", features = ["crud"] }
+flystem-seaorm-macros = { path = "../../../crates/flystem-seaorm-macros" }
+sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "proxy", "with-chrono", "with-uuid", "with-json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+
+[build-dependencies]
+flystem-codegen-build = { path = "../../../crates/flystem-codegen-build" }

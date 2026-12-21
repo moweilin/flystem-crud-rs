@@ -31,11 +31,11 @@ impl AuthState {
         }
     }
 
-    /// 从环境变量加载安全策略与 `FLYSTEM_AUTH_REQUIRED`（默认 `false`）。
+    /// 从环境变量加载安全策略与 `FLYSTEM_AUTH_REQUIRED`（默认 `true`）。
     pub fn from_env(db: DatabaseConnection) -> Self {
         let auth_required = std::env::var("FLYSTEM_AUTH_REQUIRED")
             .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE"))
-            .unwrap_or(false);
+            .unwrap_or(true);
         Self {
             db,
             policy: AuthSecurityPolicy::from_env(),
@@ -234,6 +234,28 @@ where
         }
         Ok(Self(None))
     }
+}
+
+/// 统一认证中间件：当 `auth.auth_required == true` 时强制校验有效的 `Authorization: Bearer <token>`，
+/// 否则直接放行。挂在业务 CRUD / API 路由上可确保未显式声明 `perm` 的接口也默认受登录保护。
+pub async fn require_auth_middleware<S>(
+    State(state): State<S>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<axum::response::Response, ApiError>
+where
+    S: HasAuthState,
+{
+    let auth = state.auth_state();
+    if auth.auth_required {
+        let token = extract_bearer_token(req.headers())
+            .ok_or_else(|| ApiError::unauthorized("缺少认证令牌 (Authorization: Bearer <token>)"))?;
+        let user = service::authenticate_token(&auth.db, &auth.policy, token).await?;
+        if user.is_none() {
+            return Err(ApiError::unauthorized("登录会话无效或已过期"));
+        }
+    }
+    Ok(next.run(req).await)
 }
 
 /// 开箱即用的认证与 RBAC 路由，建议在业务侧 `.nest("/api/auth", flystem_axum::auth::router())`。

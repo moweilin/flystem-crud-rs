@@ -16,7 +16,10 @@ members = [
     "examples/multi-crate-demo/demo-member",
     "examples/multi-crate-demo/demo-app",
 ]
-exclude = ["crates/flystem-ffi"]
+exclude = [
+    "crates/flystem-ffi",
+    "examples/java-springboot-ffi-demo/rust-ffi",
+]
 
 [workspace.package]
 version = "0.1.0"

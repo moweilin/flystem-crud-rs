@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 数据字典类型实体（如 `order_status`、`paper_preset`）。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_SYS_TABLE_PREFIX")]
+#[flystem_crud(domain = "sys_dict_type", display_name = "字典类型", route = "/system/dict-types", perm = "sys:dict")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "dict_types")]
 pub struct Model {

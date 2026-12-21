@@ -1,0 +1,12 @@
+# 本 crate 仅生成纯 FFI CRUD（不暴露 repo 层，无 Axum handler、无 OpenAPI），由 src/lib.rs 统一聚合导出 C ABI
+out_dir = "src/crud"
+targets = ["ffi"]
+openapi = false
+ffi_export_c_abi = false
+
+# 仅在 `cargo build --release`（或独立运行 `flystem-codegen rust-generate`）时同步更新整个 Spring Boot Starter：
+# - 默认输出目录：./rust-ffi-spring-boot-starter
+# - 默认 Java 包名：com.flystem.ffi.flystem_book_ffi
+# - 默认 java_bundle_native = true（内置 release 的 win x64 / linux x64 原生库，Gradle/Maven 零 cargo build 依赖）
+# - 自动发现 Cargo.toml 中启用了 features = ["ffi"] 的 path 依赖实体（如 flystem-example-catalog）
+java_starter = true

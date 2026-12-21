@@ -2,4 +2,5 @@
 
 pub mod repo;
 pub mod service;
+#[cfg(feature = "axum")]
 pub mod handler;

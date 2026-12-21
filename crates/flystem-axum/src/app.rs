@@ -6,7 +6,7 @@
 //! 限流、CORS、`X-Request-Id` 与优雅停机。
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use axum::{Router, middleware};
@@ -101,6 +101,7 @@ impl Default for FlystemAppConfig {
 /// 通用 Axum CRUD 应用启动构建器。
 pub struct FlystemApp {
     config: FlystemAppConfig,
+    loaded_config: Option<PathBuf>,
     db: Option<DatabaseConnection>,
     init_hooks: Vec<InitHook>,
     extra_routers: Vec<Router>,
@@ -111,7 +112,7 @@ impl FlystemApp {
     /// 自动读取配置文件（`FLYSTEM_CONFIG` 环境变量或当前目录 `config.toml`，缺失时回退默认值）
     /// 并应用标准环境变量覆盖（`DATABASE_URL`、`HOST`、`PORT`、`FLYSTEM_AUTH_*` 等）。
     pub fn from_config() -> Result<Self, Box<dyn std::error::Error>> {
-        let (mut config, _loaded): (FlystemAppConfig, _) = flystem_config::load_or_default(
+        let (mut config, loaded_config): (FlystemAppConfig, _) = flystem_config::load_or_default(
             flystem_config::DEFAULT_CONFIG_ENV,
             &["config.toml"],
         )?;
@@ -121,6 +122,7 @@ impl FlystemApp {
         config.app.apply_env_overrides();
         Ok(Self {
             config,
+            loaded_config,
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
@@ -137,6 +139,7 @@ impl FlystemApp {
         config.app.apply_env_overrides();
         Ok(Self {
             config,
+            loaded_config: Some(path.as_ref().to_path_buf()),
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
@@ -153,6 +156,7 @@ impl FlystemApp {
         config.app.apply_env_overrides();
         Self {
             config,
+            loaded_config: None,
             db: None,
             init_hooks: Vec::new(),
             extra_routers: Vec::new(),
@@ -288,6 +292,12 @@ impl FlystemApp {
             for r in self.api_routers {
                 api_sub = api_sub.merge(r);
             }
+            if auth_state.auth_required {
+                api_sub = api_sub.layer(middleware::from_fn_with_state(
+                    auth_state.clone(),
+                    auth::require_auth_middleware::<AuthState>,
+                ));
+            }
             let stateful = api_sub.with_state(auth_state);
             let p = prefix.trim().trim_matches('/');
             if p.is_empty() {
@@ -324,6 +334,25 @@ impl FlystemApp {
         // 5. 打印启动摘要并监听服务
         let base_url = format!("http://{}:{}", self.config.server.host, self.config.server.port);
         tracing::info!("FlystemApp starting on {base_url}");
+        match &self.loaded_config {
+            Some(path) => {
+                let resolved = if path.is_absolute() {
+                    path.clone()
+                } else {
+                    std::env::current_dir()
+                        .map(|cwd| cwd.join(path))
+                        .unwrap_or_else(|_| path.clone())
+                };
+                tracing::info!("  Config           : {}", resolved.display());
+            }
+            None => {
+                let cwd = std::env::current_dir()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|_| ".".to_string());
+                tracing::info!("  Config           : (defaults / env; cwd = {cwd})");
+            }
+        }
+        tracing::info!("  Auth required    : {}", self.config.auth.required);
         #[cfg(feature = "openapi")]
         if self.config.app.swagger_enabled {
             let full_docs = registry::join_route(&prefix, &self.config.app.swagger_docs_path);

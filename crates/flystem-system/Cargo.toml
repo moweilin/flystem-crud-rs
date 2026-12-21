@@ -30,5 +30,8 @@ flystem-auth = { path = "../flystem-auth", default-features = false }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
 flystem-seaorm-macros = { path = "../flystem-seaorm-macros" }
 
+[build-dependencies]
+flystem-codegen-build = { path = "../flystem-codegen-build" }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

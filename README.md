@@ -1,16 +1,43 @@
 # flystem-crud-rs
 
-Entity-First SeaORM core traits, proc-macros, and auth entities extracted for shared multi-project reuse.
+Entity-First SeaORM core traits, proc-macros, multi-target CRUD codegen, and dual-mode deployment runtime (Standalone Axum Service + Java Spring Boot FFI Starter).
 
-## Crates
+## 核心交付模式（当前必须同时实现的两种模式）
 
-- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`BaseEntity`, `LinkEntity`, `TimestampedEntity`, `AppendEntity`, `CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `Versioned`), `DatabaseConfig`, and generic CRUD helpers (`crud::paginate_select`, `not_deleted`, optimistic-locking).
-- `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[entity_base]`, `#[entity(extends(...), prefix_env = "...")]`, `#[table_prefix]`) compatible with SeaORM 2 `#[sea_orm::model]`.
+所有基于 `flystem-crud-rs` 构建的领域模块（Entity + Repo + Service）必须同时支持以下两种模式，并严格遵守“**业务逻辑只在 `service` 层、`axum` 仅做薄 HTTP 转发、FFI 不暴露 `repo` 层**”的分层约束（完整架构、配置与打包规范见 [docs/deployment-modes.md](docs/deployment-modes.md)）：
+
+1. **模式 1：独立 Axum 服务（Standalone Rust Axum Service）**
+   - 直接以独立 Rust 进程/容器运行，使用 `flystem-axum` + `flystem-auth` + 原生 SeaORM `sqlx` 驱动（PostgreSQL / SQLite / MySQL），自动汇聚 CRUD 路由、`_meta`、OpenAPI/Swagger 与 SPA 静态托管。
+   - 示例：`examples/axum-auth-demo`、`examples/axum-sqlite-demo`、`examples/multi-crate-demo`。
+2. **模式 2：`ffi-spring-boot-starter`（集中 `nativeLib` + 分模块 JAR）**
+   - 将多个独立 Rust 领域模块内嵌进 Java 21 / Spring Boot 3 进程运行，**全局共享唯一的 `flystem-native-host`（`dylib`）实现 1 份 `axum` + 1 个 `tokio` 运行时零重复**，并通过 `rust-toolchain.toml` + 统一 `Cargo.lock` + 启动期 `ABI_FINGERPRINT` 强校验杜绝版本漂移。
+   - **集中原生库 + 分模块 JAR**：1 个全局 `flystem-native-host-bundle` JAR 集中承载宿主库、`std-*` 与全部插件 `.dll/.so`；各业务子模块通过 `java_starter = true` + `java_native_external = true` 自动生成独立的纯 Java Spring Boot Starter JAR（含强类型 `*Client`、自定义 `#[flystem_ffi]` Service 方法与 `FlystemFfiModule`）。
+   - **双通道协同**：Web 请求经唯一 `FlystemFfiHttpForwardFilter` + `FlystemFfiModuleRegistry` 直通各插件进程内 `axum::Router`（由 SeaORM 自主控制事务）；Java `@Service` 注入 `*Client` 直达 Rust `service` 层（自动参与 Spring `@Transactional` / `TransactionTemplate` / 自定义手动事务，并以 JDBC `Savepoint` 支持嵌套局部回滚）。
+   - 示例：`examples/java-springboot-ffi-demo`。
+
+## 编程智能体 Skills（`.agents/skills/`）
+
+本仓库内置了面向 Antigravity 及标准 `.agents/skills/` 编程智能体的 3 个渐进式 Skill，可让智能体自动理解并按规范集成上述两种必选模式：
+
+- `flystem-crud-dual-mode`（[`.agents/skills/flystem-crud-dual-mode/SKILL.md`](.agents/skills/flystem-crud-dual-mode/SKILL.md)）：双模式总架构约束、分层铁律与模式路由；
+- `flystem-axum-standalone`（[`.agents/skills/flystem-axum-standalone/SKILL.md`](.agents/skills/flystem-axum-standalone/SKILL.md)）：模式 1 独立 Axum 服务接入与验证手册；
+- `flystem-ffi-springboot`（[`.agents/skills/flystem-ffi-springboot/SKILL.md`](.agents/skills/flystem-ffi-springboot/SKILL.md)）：模式 2 `ffi-spring-boot-starter`（集中 `nativeLib` + 分模块 JAR + 共享 `flystem-native-host`）完整接入与验证手册。
+
+当业务仓库以子模块引入 `libs/flystem-crud-rs` 时，可在业务仓库根目录通过 `.agents/skills.json` 直接挂载这三个 Skill，让智能体在业务仓中自动生效。
+
+## Crates & Java Modules
+
+- `crates/flystem-seaorm-core`: Shared SeaORM audit & optimistic-locking traits (`BaseEntity`, `TenantScoped`, `LinkEntity`, `TimestampedEntity`, `AppendEntity`), compile-time typed `UserId` / `TenantId` (`user-id-i64` / `user-id-string`, `tenant-id-i64` / `tenant-id-string`), `DatabaseConfig`, `JsonQuery` / `QueryMeta`, and generic CRUD helpers.
+- `crates/flystem-seaorm-macros`: Proc-macro helpers (`#[entity_base]`, `#[entity(extends(...), prefix_env = "...")]`, `#[table_prefix]`, `#[flystem_ffi]`) compatible with SeaORM 2 `#[sea_orm::model]`.
+- `crates/flystem-codegen` & `crates/flystem-codegen-build`: Zero-boilerplate `build.rs` AST codegen for Rust multi-target CRUD (`axum` + `ffi`), custom `#[flystem_ffi]` Service methods, and dual Maven/Gradle Java 21 Spring Boot Starters.
+- `crates/flystem-ffi`: C ABI FFI runtime (`execute_ffi_call`, `execute_http_call`), SeaORM `ProxyDatabase` JDBC callback bridge (zero native DB drivers), strongly-typed `FfiAuthContext`, and managed Tokio runtime with thread-budget callbacks.
+- `crates/flystem-native-host`: Shared Rust `dylib` host providing a single `axum` + `tokio` + `sea-orm` + `flystem-ffi` runtime and compile-time `ABI_FINGERPRINT` for independent FFI plugin modules.
 - `crates/flystem-config`: Lightweight generic TOML config loader (`load_toml_file`, `load_or_default`, `DEFAULT_CONFIG_ENV`) with `defaults < config.toml < env` precedence (each module defines its own `*Config` struct).
 - `crates/flystem-auth`: Entity-First auth entities + Argon2id hashing, `AuthConfig`/`AuthSecurityPolicy` & framework-agnostic auth/RBAC service, supporting **PostgreSQL / SQLite / MySQL** via Cargo features (`postgres`, `sqlite`, `mysql`, all enabled by default).
 - `crates/flystem-storage`: Unified Local & S3-compatible object storage (`object_store`), `sys_files` / `sys_file_refs` reference tracking (`FileRefOwner`, `save_with_refs`, `delete_with_refs`), `RetentionPolicy` (`auto_gc` / `permanent`), race-safe GC, and `StorageConfig`.
 - `crates/flystem-system`: Common admin-backend modules (`dict`, `setting` with optional AES-256-GCM encryption & API masking, `audit`, `menu`, `notice`, plus `seed_builtin_permissions` and `SystemConfig`), individually feature-gated.
 - `crates/flystem-axum`: Axum 0.8 adapters (`ServerConfig`, `ApiError`, `PageQuery`/`PageResponse`, `auth`, `storage`, `system`, `audit_middleware`, and `spa` static-files fallback).
+- `java/flystem-ffi-core` & `java/flystem-ffi-spring-boot-starter`: Reusable Java 21 JNA bridge (`FlystemFfiBridge` with JDBC `Savepoint` nested tx), `FlystemFfiHostManager` (ABI fingerprint fail-fast), `FlystemFfiModuleRegistry`, `FlystemFfiHttpForwardFilter`, `FlystemFfiUiConfigurer`, and reflection-free Spring Security / Servlet `FfiUserPrincipal` integration.
 
 ## 集成方式
 

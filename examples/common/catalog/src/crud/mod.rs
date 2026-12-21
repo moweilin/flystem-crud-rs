@@ -2,3 +2,5 @@
 
 #![allow(unused_imports, dead_code)]
 pub mod book;
+#[cfg(feature = "ffi")]
+pub mod ffi;

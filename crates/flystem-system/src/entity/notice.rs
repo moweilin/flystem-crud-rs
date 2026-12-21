@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 站内公告/系统通知实体。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_SYS_TABLE_PREFIX")]
+#[flystem_crud(domain = "sys_notice", display_name = "站内公告", route = "/system/notices", perm = "sys:notice")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "notices")]
 pub struct Model {

@@ -1,0 +1,7 @@
+# 独立 Catalog 插件模块（共享 flystem-native-host 的唯一 axum + tokio 运行时）
+out_dir = "src/crud"
+targets = ["ffi"]
+openapi = false
+ffi_export_c_abi = false
+java_starter = true
+java_http_prefixes = ["/api/book", "/api/rust", "/api/_meta"]

@@ -63,6 +63,7 @@ impl From<flystem_seaorm_core::crud::CrudError> for ApiError {
             CrudError::BadRequest(m) => Self::bad_request(m),
             CrudError::NotFound(m) => Self::not_found(m),
             CrudError::Conflict(m) => Self::conflict(m),
+            CrudError::Unauthorized(m) => Self::unauthorized(m),
             CrudError::Forbidden(m) => Self::forbidden(m),
             CrudError::Db(e) => Self::internal(e.to_string()),
             CrudError::Internal(m) => Self::internal(m),

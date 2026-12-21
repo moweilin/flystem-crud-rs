@@ -6,7 +6,7 @@ use crate::policy::AuthSecurityPolicy;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AuthConfig {
-    /// 是否强制要求业务写接口携带 Bearer 会话令牌（默认 `false`，生产建议 `true`）
+    /// 是否强制要求业务接口携带有效 Bearer 会话令牌（默认 `true`：引入 `auth` 模块即默认开启认证；如需免登录可显式设为 `false`）
     pub required: bool,
     /// 首次启动自动引导的管理员用户名
     pub admin_user: String,
@@ -21,7 +21,7 @@ pub struct AuthConfig {
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
-            required: false,
+            required: true,
             admin_user: "admin".to_string(),
             admin_password: "Admin@Flystem2026".to_string(),
             force_change_password: false,

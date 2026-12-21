@@ -10,7 +10,7 @@ use ::sea_orm::{
 /// 链接期全局唯一性守卫：若本 crate 或任何依赖 crate 中存在同名 `domain`，链接器将直接报错。
 #[doc(hidden)]
 #[used]
-#[export_name = "__flystem_crud_domain_book"]
+#[unsafe(export_name = "__flystem_crud_domain_book")]
 pub static __FLYSTEM_DOMAIN_GUARD: u8 = 0;
 /// 实体可查询字段常量清单（直接绑定 `entity::Column` 与流式 `JsonQuery` 构造器）。
 pub struct QueryField;
@@ -48,7 +48,7 @@ impl QueryField {
     pub const CREATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "created_by",
         entity::Column::CreatedBy,
-        ::flystem_seaorm_core::query::FieldKind::Uuid,
+        ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
     );
     pub const UPDATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_at",
@@ -58,7 +58,7 @@ impl QueryField {
     pub const UPDATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_by",
         entity::Column::UpdatedBy,
-        ::flystem_seaorm_core::query::FieldKind::Uuid,
+        ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
     );
     pub const ALL: &'static [::flystem_seaorm_core::query::QueryFieldDef<
         entity::Column,
@@ -173,7 +173,7 @@ pub async fn update<C: ConnectionTrait>(
 pub async fn delete<C: ConnectionTrait>(
     db: &C,
     id: Uuid,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
 ) -> Result<bool, DbErr> {
     let Some(model) = find_by_id(db, id).await? else {
         return Ok(false);

@@ -1,6 +1,9 @@
 //! 本地认证（argon2id + 强安全策略）+ OAuth2/OIDC 实体 + bootstrap。
 //! auth 相关 SeaORM 实体见 [`entity`]（便于日后将 auth 模块抽离复用）。
 pub mod entity;
+pub mod crud {
+    include!(concat!(env!("OUT_DIR"), "/flystem_crud_entry.rs"));
+}
 pub mod config;
 pub mod policy;
 pub mod service;

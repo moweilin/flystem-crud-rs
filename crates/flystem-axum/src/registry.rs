@@ -131,6 +131,12 @@ pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Rou
         let full_route = join_route(&prefix, reg.route);
         router = router.nest(&full_route, (reg.router_fn)());
     }
+    if auth.auth_required {
+        router = router.layer(axum::middleware::from_fn_with_state(
+            auth.clone(),
+            crate::auth::require_auth_middleware::<AuthState>,
+        ));
+    }
     router.with_state(auth)
 }
 

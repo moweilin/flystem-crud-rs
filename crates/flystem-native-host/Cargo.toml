@@ -1,0 +1,29 @@
+[package]
+name = "flystem-native-host"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Shared Rust dylib host providing single axum + tokio + sea-orm + flystem-ffi runtime for independent FFI plugin modules"
+
+[lib]
+name = "flystem_native_host"
+crate-type = ["dylib"]
+
+[features]
+default = []
+user-id-i64 = ["flystem-ffi/user-id-i64", "flystem-seaorm-core/user-id-i64"]
+user-id-string = ["flystem-ffi/user-id-string", "flystem-seaorm-core/user-id-string"]
+tenant-id-i64 = ["flystem-ffi/tenant-id-i64", "flystem-seaorm-core/tenant-id-i64"]
+tenant-id-string = ["flystem-ffi/tenant-id-string", "flystem-seaorm-core/tenant-id-string"]
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["json", "query"] }
+chrono = { version = "0.4", features = ["serde"] }
+flystem-ffi = { path = "../flystem-ffi", features = ["http"] }
+flystem-seaorm-core = { path = "../flystem-seaorm-core", features = ["crud"] }
+sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "proxy", "with-chrono", "with-uuid", "with-json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }

@@ -8,10 +8,23 @@ rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 description = "C ABI FFI runtime and SeaORM ProxyDatabase JDBC callback bridge for Flystem Rust CRUD libraries"
 
+[features]
+default = []
+http = ["dep:axum", "dep:http", "dep:http-body-util", "dep:tower-service", "dep:futures-executor"]
+user-id-i64 = ["flystem-seaorm-core/user-id-i64"]
+user-id-string = ["flystem-seaorm-core/user-id-string"]
+tenant-id-i64 = ["flystem-seaorm-core/tenant-id-i64"]
+tenant-id-string = ["flystem-seaorm-core/tenant-id-string"]
+
 [dependencies]
+axum = { version = "0.8", default-features = false, features = ["json", "query"], optional = true }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
+futures-executor = { version = "0.3", optional = true }
+http = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
 sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "proxy", "with-chrono", "with-uuid", "with-json"] }
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+tower-service = { version = "0.3", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"

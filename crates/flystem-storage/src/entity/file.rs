@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 文件元数据实体：记录对象存储位置、SHA-256、保留策略与引用生命周期状态。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_STORAGE_TABLE_PREFIX")]
+#[flystem_crud(domain = "storage_file", display_name = "文件", route = "/storage/files", perm = "sys:file")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "files")]
 pub struct Model {

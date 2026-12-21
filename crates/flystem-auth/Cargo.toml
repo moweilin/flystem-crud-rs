@@ -25,5 +25,8 @@ sha2.workspace = true
 flystem-seaorm-macros = { path = "../flystem-seaorm-macros" }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
 
+[build-dependencies]
+flystem-codegen-build = { path = "../flystem-codegen-build" }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

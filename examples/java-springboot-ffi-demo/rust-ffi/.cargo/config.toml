@@ -1,0 +1,5 @@
+[alias]
+# 在 rust-ffi 目录下直接运行：
+#   cargo flystem-bundle              （默认 zig 编译 Win + Linux release 并同步打包进 Starter）
+#   cargo flystem-bundle --via docker （使用 Docker 编译 Linux 并同步打包进 Starter）
+flystem-bundle = "run --manifest-path ../../../Cargo.toml --bin flystem-codegen -- rust-bundle"

@@ -79,6 +79,10 @@ pub fn run_with_dir(manifest_dir: &Path) {
         let abs_dir = manifest_dir.join(&dir);
         emit_rerun_recursive(&abs_dir, &export_dir);
     }
+    for dep_src in discover_ffi_dep_src_dirs(manifest_dir) {
+        let dep_crud = dep_src.join("crud");
+        emit_rerun_recursive(&dep_src, &dep_crud);
+    }
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_BIN");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_HOME");
     println!("cargo:rerun-if-env-changed=FLYSTEM_CODEGEN_TARGETS");
@@ -101,6 +105,11 @@ pub fn run_with_dir(manifest_dir: &Path) {
         find_codegen_cli(manifest_dir)
     };
 
+    // 默认仅 `--release` 构建时同步更新整个 Java Starter（源码 + 内置原生库），
+    // 保证 Java 客户端与 release 原生库严格同步，避免 debug 构建误覆盖。
+    let is_release = std::env::var("PROFILE").as_deref() == Ok("release");
+    let skip_java = !is_release || std::env::var_os("CARGO_FEATURE_SKIP_JAVA").is_some();
+    let skip_native_copy = !is_release;
     if let Some(cli) = cli {
         if cli.is_file() {
             println!("cargo:rerun-if-changed={}", cli.display());
@@ -112,6 +121,8 @@ pub fn run_with_dir(manifest_dir: &Path) {
             &targets,
             openapi,
             cfg.meta_route.as_deref(),
+            skip_java,
+            skip_native_copy,
         );
     } else if !export_mod.exists() {
         panic!(
@@ -122,6 +133,39 @@ pub fn run_with_dir(manifest_dir: &Path) {
     }
 
     write_entry(&out_dir, &export_mod);
+}
+
+fn discover_ffi_dep_src_dirs(manifest_dir: &Path) -> Vec<PathBuf> {
+    let Ok(raw) = std::fs::read_to_string(manifest_dir.join("Cargo.toml")) else {
+        return Vec::new();
+    };
+    let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
+        return Vec::new();
+    };
+    let Some(deps) = val.get("dependencies").and_then(|d| d.as_table()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (_name, spec) in deps {
+        let Some(tbl) = spec.as_table() else {
+            continue;
+        };
+        let Some(path_str) = tbl.get("path").and_then(|p| p.as_str()) else {
+            continue;
+        };
+        let has_ffi = tbl
+            .get("features")
+            .and_then(|f| f.as_array())
+            .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some("ffi")));
+        if !has_ffi {
+            continue;
+        }
+        let dep_src = manifest_dir.join(path_str).join("src");
+        if dep_src.is_dir() {
+            out.push(dep_src);
+        }
+    }
+    out
 }
 
 fn emit_rerun_recursive(dir: &Path, skip_dir: &Path) {
@@ -242,6 +286,8 @@ fn run_cli(
     targets: &str,
     openapi: bool,
     meta_route: Option<&str>,
+    skip_java: bool,
+    skip_native_copy: bool,
 ) {
     let mut cmd = Command::new(cli);
     cmd.args([
@@ -255,6 +301,12 @@ fn run_cli(
     ]);
     if openapi {
         cmd.arg("--openapi");
+    }
+    if skip_java {
+        cmd.arg("--skip-java");
+    }
+    if skip_native_copy {
+        cmd.arg("--skip-native-copy");
     }
     if let Some(mr) = meta_route {
         cmd.args(["--meta-route", mr]);

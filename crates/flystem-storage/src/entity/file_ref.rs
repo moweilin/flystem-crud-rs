@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 文件业务引用追踪实体：支持一个文件被任意多个业务对象的不同字段引用。
 #[flystem_seaorm_macros::entity(extends(LinkEntity), prefix_env = "FLYSTEM_STORAGE_TABLE_PREFIX")]
+#[flystem_crud(domain = "storage_file_ref", display_name = "文件引用", route = "/storage/file-refs", perm = "sys:file")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "file_refs")]
 pub struct Model {

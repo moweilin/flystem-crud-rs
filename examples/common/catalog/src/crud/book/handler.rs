@@ -187,7 +187,7 @@ async fn handle_create<
     ::flystem_axum::ApiError,
 > {
     user.require_permission("demo:book:write")?;
-    let actor_id = user.actor_id();
+    let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     let created = service::create_with_hooks(&db, dto, actor_id, hooks.as_ref()).await?;
     Ok((::axum::http::StatusCode::CREATED, ::axum::Json(created)))
@@ -235,7 +235,7 @@ async fn handle_update<
     ::axum::Json(dto): ::axum::Json<service::UpdateDto>,
 ) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:write")?;
-    let actor_id = user.actor_id();
+    let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     let updated = service::update_with_hooks(&db, id, dto, actor_id, hooks.as_ref())
         .await?;
@@ -262,7 +262,7 @@ async fn handle_delete<
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
 ) -> Result<::axum::Json<::serde_json::Value>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:write")?;
-    let actor_id = user.actor_id();
+    let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     service::delete_with_hooks(&db, id, actor_id, hooks.as_ref()).await?;
     Ok(::axum::Json(::serde_json::json!({ "ok" : true })))

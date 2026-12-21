@@ -8,8 +8,15 @@ license.workspace = true
 default = ["crud"]
 crud = ["dep:sea-orm", "dep:serde_json", "dep:chrono", "dep:uuid"]
 openapi = ["dep:utoipa"]
+# 用户 ID 强类型配置（互斥，默认 uuid；自动透传给 flystem-seaorm-macros）
+user-id-i64 = ["flystem-seaorm-macros/user-id-i64"]
+user-id-string = ["flystem-seaorm-macros/user-id-string"]
+# 租户 ID 强类型配置（互斥，默认 uuid；自动透传给 flystem-seaorm-macros）
+tenant-id-i64 = ["flystem-seaorm-macros/tenant-id-i64"]
+tenant-id-string = ["flystem-seaorm-macros/tenant-id-string"]
 
 [dependencies]
+flystem-seaorm-macros = { path = "../flystem-seaorm-macros" }
 sea-orm = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }

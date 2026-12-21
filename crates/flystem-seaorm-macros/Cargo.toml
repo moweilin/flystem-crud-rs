@@ -7,6 +7,15 @@ license.workspace = true
 [lib]
 proc-macro = true
 
+[features]
+default = []
+# 用户 ID 强类型配置（互斥，默认 uuid）
+user-id-i64 = []
+user-id-string = []
+# 租户 ID 强类型配置（互斥，默认 uuid）
+tenant-id-i64 = []
+tenant-id-string = []
+
 [dependencies]
 syn.workspace = true
 quote.workspace = true

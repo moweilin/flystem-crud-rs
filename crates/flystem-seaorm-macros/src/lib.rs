@@ -24,6 +24,42 @@ use syn::{
     Expr, ExprLit, Field, Fields, Ident, ItemStruct, Lit, LitStr, Meta, Path, Token, Visibility,
 };
 
+#[cfg(all(feature = "user-id-i64", feature = "user-id-string"))]
+compile_error!("features `user-id-i64` and `user-id-string` are mutually exclusive");
+
+#[cfg(all(feature = "tenant-id-i64", feature = "tenant-id-string"))]
+compile_error!("features `tenant-id-i64` and `tenant-id-string` are mutually exclusive");
+
+fn user_id_tokens() -> proc_macro2::TokenStream {
+    #[cfg(feature = "user-id-i64")]
+    {
+        quote! { i64 }
+    }
+    #[cfg(feature = "user-id-string")]
+    {
+        quote! { String }
+    }
+    #[cfg(not(any(feature = "user-id-i64", feature = "user-id-string")))]
+    {
+        quote! { Uuid }
+    }
+}
+
+fn tenant_id_tokens() -> proc_macro2::TokenStream {
+    #[cfg(feature = "tenant-id-i64")]
+    {
+        quote! { i64 }
+    }
+    #[cfg(feature = "tenant-id-string")]
+    {
+        quote! { String }
+    }
+    #[cfg(not(any(feature = "tenant-id-i64", feature = "tenant-id-string")))]
+    {
+        quote! { Uuid }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BaseField {
     CreatedAt,
@@ -31,6 +67,7 @@ enum BaseField {
     UpdatedAt,
     UpdatedBy,
     Version,
+    TenantId,
 }
 
 impl BaseField {
@@ -44,6 +81,7 @@ impl BaseField {
     const LINK_ENTITY: [Self; 2] = [Self::CreatedAt, Self::CreatedBy];
     const TIMESTAMPED_ENTITY: [Self; 2] = [Self::CreatedAt, Self::UpdatedAt];
     const APPEND_ENTITY: [Self; 1] = [Self::CreatedAt];
+    const TENANT_ENTITY: [Self; 1] = [Self::TenantId];
 
     fn field_def(self, with_schema_attr: bool) -> Field {
         let dt_schema = if with_schema_attr {
@@ -51,6 +89,8 @@ impl BaseField {
         } else {
             quote! {}
         };
+        let audit_ty = user_id_tokens();
+        let tenant_ty = tenant_id_tokens();
         match self {
             Self::CreatedAt => syn::parse_quote! {
                 #[doc = "创建时间"]
@@ -59,7 +99,7 @@ impl BaseField {
                 pub created_at: DateTimeUtc
             },
             Self::CreatedBy => {
-                syn::parse_quote! { #[doc = "创建人（users.id；系统/引导可空）"] pub created_by: Option<Uuid> }
+                syn::parse_quote! { #[doc = "创建人（users.id；系统/引导可空）"] pub created_by: Option<#audit_ty> }
             }
             Self::UpdatedAt => syn::parse_quote! {
                 #[doc = "更新时间"]
@@ -68,17 +108,22 @@ impl BaseField {
                 pub updated_at: DateTimeUtc
             },
             Self::UpdatedBy => {
-                syn::parse_quote! { #[doc = "更新人（users.id；可空）"] pub updated_by: Option<Uuid> }
+                syn::parse_quote! { #[doc = "更新人（users.id；可空）"] pub updated_by: Option<#audit_ty> }
             }
             Self::Version => syn::parse_quote! {
                 #[doc = "乐观锁版本号"]
                 #[sea_orm(default_value = 1)]
                 pub version: i32
             },
+            Self::TenantId => {
+                syn::parse_quote! { #[doc = "租户 ID（多租户隔离）"] pub tenant_id: Option<#tenant_ty> }
+            }
         }
     }
 
     fn trait_impl(self, ident: &Ident) -> proc_macro2::TokenStream {
+        let audit_ty = user_id_tokens();
+        let tenant_ty = tenant_id_tokens();
         match self {
             Self::CreatedAt => quote! {
                 impl ::flystem_seaorm_core::CreatedAt for #ident {
@@ -88,8 +133,8 @@ impl BaseField {
             },
             Self::CreatedBy => quote! {
                 impl ::flystem_seaorm_core::CreatedBy for #ident {
-                    type Id = Uuid;
-                    fn created_by(&self) -> Option<Self::Id> { self.created_by }
+                    type Id = #audit_ty;
+                    fn created_by(&self) -> Option<Self::Id> { self.created_by.clone() }
                 }
             },
             Self::UpdatedAt => quote! {
@@ -100,13 +145,19 @@ impl BaseField {
             },
             Self::UpdatedBy => quote! {
                 impl ::flystem_seaorm_core::UpdatedBy for #ident {
-                    type Id = Uuid;
-                    fn updated_by(&self) -> Option<Self::Id> { self.updated_by }
+                    type Id = #audit_ty;
+                    fn updated_by(&self) -> Option<Self::Id> { self.updated_by.clone() }
                 }
             },
             Self::Version => quote! {
                 impl ::flystem_seaorm_core::Versioned for #ident {
                     fn version(&self) -> i32 { self.version }
+                }
+            },
+            Self::TenantId => quote! {
+                impl ::flystem_seaorm_core::TenantScoped for #ident {
+                    type Id = #tenant_ty;
+                    fn tenant_id(&self) -> Option<Self::Id> { self.tenant_id.clone() }
                 }
             },
         }
@@ -131,6 +182,7 @@ fn resolve_builtin_base(path: &Path) -> Option<&'static [BaseField]> {
         "LinkEntity" => Some(&BaseField::LINK_ENTITY),
         "TimestampedEntity" => Some(&BaseField::TIMESTAMPED_ENTITY),
         "AppendEntity" => Some(&BaseField::APPEND_ENTITY),
+        "TenantEntity" | "TenantScoped" => Some(&BaseField::TENANT_ENTITY),
         "CreatedAt" => Some(&[BaseField::CreatedAt]),
         "CreatedBy" => Some(&[BaseField::CreatedBy]),
         "UpdatedAt" => Some(&[BaseField::UpdatedAt]),
@@ -315,14 +367,15 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
     let has_all_base = BaseField::BASE_ENTITY
         .iter()
         .all(|f| args.builtin_fields.contains(f));
+    let audit_ty = user_id_tokens();
     if has_all_base {
         impls.push(quote! {
             impl ::flystem_seaorm_core::BaseEntityActive for ActiveModel {
                 type Time = DateTimeUtc;
-                type Id = Uuid;
+                type Id = #audit_ty;
                 fn stamp_create(&mut self, now: Self::Time, actor: Option<Self::Id>) {
                     self.created_at = ::sea_orm::ActiveValue::Set(now);
-                    self.created_by = ::sea_orm::ActiveValue::Set(actor);
+                    self.created_by = ::sea_orm::ActiveValue::Set(actor.clone());
                     self.updated_at = ::sea_orm::ActiveValue::Set(now);
                     self.updated_by = ::sea_orm::ActiveValue::Set(actor);
                     self.version = ::sea_orm::ActiveValue::Set(1);
@@ -345,7 +398,7 @@ pub fn entity(attr: TokenStream, item: TokenStream) -> TokenStream {
         impls.push(quote! {
             impl ::flystem_seaorm_core::LinkEntityActive for ActiveModel {
                 type Time = DateTimeUtc;
-                type Id = Uuid;
+                type Id = #audit_ty;
                 fn stamp_link(&mut self, now: Self::Time, actor: Option<Self::Id>) {
                     self.created_at = ::sea_orm::ActiveValue::Set(now);
                     self.created_by = ::sea_orm::ActiveValue::Set(actor);
@@ -608,4 +661,14 @@ pub fn table_prefix(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut item_struct = parse_macro_input!(item as ItemStruct);
     apply_table_prefix(&mut item_struct, &env.value());
     quote! { #item_struct }.into()
+}
+
+/// 零运行时开销的自定义 FFI Service 方法标注宏：
+/// 标注在 `pub async fn <name>(db: &DatabaseConnection, req: <ReqDto>[, actor_id: Option<UserId>]) -> Result<<RespDto>, CrudError>` 上，
+/// 供 `flystem-codegen` 静态扫描并自动生成 Rust `crud/ffi.rs` 派发分支与 Java 强类型 `*Client` 方法及 DTO `record`。
+///
+/// 支持属性：`entity = "book"`（必填）、`action = "batch_tx"`（可选，默认函数名）、`perm = "demo:book:write"`（可选）。
+#[proc_macro_attribute]
+pub fn flystem_ffi(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
 }

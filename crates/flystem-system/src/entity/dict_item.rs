@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 数据字典项实体（支持 `parent_id = Uuid::nil()` 的扁平与树形级联字典）。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_SYS_TABLE_PREFIX")]
+#[flystem_crud(domain = "sys_dict_item", display_name = "字典项", route = "/system/dict-items", perm = "sys:dict")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "dict_items")]
 pub struct Model {

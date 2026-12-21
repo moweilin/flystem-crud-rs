@@ -2,6 +2,7 @@ use sea_orm::entity::prelude::*;
 
 /// 树形菜单/路由资源实体（配合 `flystem-auth` 权限码控制动态菜单与按钮权限）。
 #[flystem_seaorm_macros::entity(extends(BaseEntity), prefix_env = "FLYSTEM_SYS_TABLE_PREFIX")]
+#[flystem_crud(domain = "sys_menu", display_name = "菜单", route = "/system/menus", perm = "sys:menu")]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
 #[sea_orm(table_name = "menus")]
 pub struct Model {
