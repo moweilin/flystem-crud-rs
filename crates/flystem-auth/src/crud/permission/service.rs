@@ -26,7 +26,7 @@ pub trait Hooks: Send + Sync {
     fn before_create(
         &self,
         _dto: &mut CreateDto,
-        _actor_id: Option<::uuid::Uuid>,
+        _actor_id: Option<::flystem_seaorm_core::UserId>,
     ) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
         Ok(())
     }
@@ -35,7 +35,7 @@ pub trait Hooks: Send + Sync {
         &self,
         _id: &String,
         _dto: &mut UpdateDto,
-        _actor_id: Option<::uuid::Uuid>,
+        _actor_id: Option<::flystem_seaorm_core::UserId>,
     ) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
         Ok(())
     }
@@ -43,7 +43,7 @@ pub trait Hooks: Send + Sync {
     fn before_delete(
         &self,
         _id: &String,
-        _actor_id: Option<::uuid::Uuid>,
+        _actor_id: Option<::flystem_seaorm_core::UserId>,
     ) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
         Ok(())
     }
@@ -97,17 +97,17 @@ pub async fn get<C: ConnectionTrait>(
 pub async fn create<C: ConnectionTrait>(
     db: &C,
     dto: CreateDto,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
 ) -> Result<entity::Model, ::flystem_seaorm_core::crud::CrudError> {
     create_with_hooks(db, dto, actor_id, &DefaultHooks).await
 }
 pub async fn create_with_hooks<C: ConnectionTrait, H: Hooks>(
     db: &C,
     mut dto: CreateDto,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
     hooks: &H,
 ) -> Result<entity::Model, ::flystem_seaorm_core::crud::CrudError> {
-    hooks.before_create(&mut dto, actor_id)?;
+    hooks.before_create(&mut dto, actor_id.clone())?;
     let mut active = <entity::ActiveModel as Default>::default();
     active.code = ::sea_orm::ActiveValue::Set(dto.code);
     active.name = ::sea_orm::ActiveValue::Set(dto.name);
@@ -127,7 +127,7 @@ pub async fn update<C: ConnectionTrait>(
     db: &C,
     id: String,
     dto: UpdateDto,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
 ) -> Result<entity::Model, ::flystem_seaorm_core::crud::CrudError> {
     update_with_hooks(db, id, dto, actor_id, &DefaultHooks).await
 }
@@ -135,10 +135,10 @@ pub async fn update_with_hooks<C: ConnectionTrait, H: Hooks>(
     db: &C,
     id: String,
     mut dto: UpdateDto,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
     hooks: &H,
 ) -> Result<entity::Model, ::flystem_seaorm_core::crud::CrudError> {
-    hooks.before_update(&id, &mut dto, actor_id)?;
+    hooks.before_update(&id, &mut dto, actor_id.clone())?;
     let model = get(db, id).await?;
     let _ = actor_id;
     let mut active: entity::ActiveModel = model.into();
@@ -161,17 +161,17 @@ pub async fn update_with_hooks<C: ConnectionTrait, H: Hooks>(
 pub async fn delete<C: ConnectionTrait>(
     db: &C,
     id: String,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
 ) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
     delete_with_hooks(db, id, actor_id, &DefaultHooks).await
 }
 pub async fn delete_with_hooks<C: ConnectionTrait, H: Hooks>(
     db: &C,
     id: String,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
     hooks: &H,
 ) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
-    hooks.before_delete(&id, actor_id)?;
+    hooks.before_delete(&id, actor_id.clone())?;
     if !repo::delete(db, id, actor_id).await? {
         return Err(::flystem_seaorm_core::crud::CrudError::not_found("记录不存在"));
     }

@@ -386,6 +386,7 @@ impl StorageService {
                     total: 0,
                     page: page.normalized_page(),
                     page_size: page.limit(),
+                    included: Default::default(),
                 });
             }
             select = select.filter(file::Column::Id.is_in(ids));

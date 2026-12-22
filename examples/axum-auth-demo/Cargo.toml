@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 chrono.workspace = true
 flystem-auth = { path = "../../crates/flystem-auth" }
-flystem-axum = { path = "../../crates/flystem-axum", features = ["auth", "openapi"] }
+flystem-axum = { path = "../../crates/flystem-axum", features = ["auth", "openapi", "envelope"] }
 flystem-example-catalog = { path = "../common/catalog" }
 sea-orm = { workspace = true, features = ["sqlx-sqlite"] }
 serde_json.workspace = true

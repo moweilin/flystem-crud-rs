@@ -68,6 +68,43 @@ pub fn health_router(db: DatabaseConnection) -> Router {
         .with_state(db)
 }
 
+#[cfg(feature = "openapi")]
+#[utoipa::path(
+    get,
+    path = "/healthz",
+    tag = "health",
+    responses((status = 200, description = "存活探针（Liveness）"))
+)]
+#[allow(dead_code)]
+fn healthz_openapi_stub() {}
+
+#[cfg(feature = "openapi")]
+#[utoipa::path(
+    get,
+    path = "/readyz",
+    tag = "health",
+    responses(
+        (status = 200, description = "就绪探针（Readiness，校验数据库连通性）"),
+        (status = 503, description = "数据库未就绪")
+    )
+)]
+#[allow(dead_code)]
+fn readyz_openapi_stub() {}
+
+#[cfg(feature = "openapi")]
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    tags((name = "health", description = "健康检查探针")),
+    paths(healthz_openapi_stub, readyz_openapi_stub)
+)]
+struct HealthApiDoc;
+
+/// 返回内置健康检查探针的 OpenAPI 片段（`/healthz`、`/readyz`）。
+#[cfg(feature = "openapi")]
+pub fn health_openapi() -> utoipa::openapi::OpenApi {
+    <HealthApiDoc as utoipa::OpenApi>::openapi()
+}
+
 async fn handle_healthz() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok" }))
 }

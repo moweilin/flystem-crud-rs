@@ -27,11 +27,34 @@ pub struct AuthUser {
 
 impl AuthUser {
     pub fn has_permission(&self, perm: &str) -> bool {
-        self.permissions.iter().any(|p| p == "*" || p == perm)
+        flystem_seaorm_core::permission::has_permission(
+            self.is_admin(),
+            &self.roles,
+            &self.permissions,
+            perm,
+        )
+    }
+
+    pub fn has_any_permission(&self, perms: &[&str]) -> bool {
+        flystem_seaorm_core::permission::has_any_permission(
+            self.is_admin(),
+            &self.roles,
+            &self.permissions,
+            perms,
+        )
+    }
+
+    pub fn has_all_permissions(&self, perms: &[&str]) -> bool {
+        flystem_seaorm_core::permission::has_all_permissions(
+            self.is_admin(),
+            &self.roles,
+            &self.permissions,
+            perms,
+        )
     }
 
     pub fn is_admin(&self) -> bool {
-        self.roles.iter().any(|r| r == "admin") || self.has_permission("*")
+        self.roles.iter().any(|r| r == "admin") || self.permissions.iter().any(|p| p == "*")
     }
 }
 

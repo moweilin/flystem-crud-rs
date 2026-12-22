@@ -80,15 +80,13 @@ pub async fn list_user_menu_tree<C: ConnectionTrait>(
         .all(db)
         .await?;
 
-    let is_super = permissions.iter().any(|p| p == "*");
     let filtered: Vec<menu::Model> = all
         .into_iter()
-        .filter(|m| {
-            is_super
-                || match m.permission_code.as_deref() {
-                    None | Some("") => true,
-                    Some(code) => permissions.iter().any(|p| p == code),
-                }
+        .filter(|m| match m.permission_code.as_deref() {
+            None | Some("") => true,
+            Some(code) => permissions
+                .iter()
+                .any(|p| flystem_seaorm_core::permission::matches_permission(p, code)),
         })
         .collect();
 

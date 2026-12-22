@@ -4,10 +4,13 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-/// 标准 JSON 错误响应：`{ "error": "<message>" }`。
+/// 标准 JSON 错误响应：
+/// - 未开启 `envelope`：`{ "error": "<message>" }`；
+/// - 开启 `envelope`：`{ "code": <code/status>, "message": "<message>", "data": null }`。
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: StatusCode,
+    pub code: i32,
     pub message: String,
 }
 
@@ -15,8 +18,15 @@ impl ApiError {
     pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
         Self {
             status,
+            code: status.as_u16() as i32,
             message: message.into(),
         }
+    }
+
+    /// 覆盖业务错误码（默认等于 HTTP 状态码，如 `400`/`401`/`403`/`404`/`500`）。
+    pub fn with_code(mut self, code: i32) -> Self {
+        self.code = code;
+        self
     }
 
     pub fn bad_request(message: impl Into<String>) -> Self {
@@ -46,7 +56,22 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, Json(serde_json::json!({ "error": self.message }))).into_response()
+        #[cfg(feature = "envelope")]
+        {
+            (
+                self.status,
+                Json(serde_json::json!({
+                    "code": self.code,
+                    "message": self.message,
+                    "data": serde_json::Value::Null,
+                })),
+            )
+                .into_response()
+        }
+        #[cfg(not(feature = "envelope"))]
+        {
+            (self.status, Json(serde_json::json!({ "error": self.message }))).into_response()
+        }
     }
 }
 

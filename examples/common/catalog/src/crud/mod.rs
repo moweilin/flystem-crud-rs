@@ -2,5 +2,7 @@
 
 #![allow(unused_imports, dead_code)]
 pub mod book;
+pub mod category;
+pub mod section;
 #[cfg(feature = "ffi")]
 pub mod ffi;

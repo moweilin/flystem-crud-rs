@@ -55,7 +55,7 @@ impl QueryField {
     pub const CREATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "created_by",
         entity::Column::CreatedBy,
-        ::flystem_seaorm_core::query::FieldKind::Uuid,
+        ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
     );
     pub const UPDATED_AT: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_at",
@@ -65,7 +65,7 @@ impl QueryField {
     pub const UPDATED_BY: ::flystem_seaorm_core::query::QueryFieldDef<entity::Column> = ::flystem_seaorm_core::query::QueryFieldDef::new(
         "updated_by",
         entity::Column::UpdatedBy,
-        ::flystem_seaorm_core::query::FieldKind::Uuid,
+        ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
     );
     pub const ALL: &'static [::flystem_seaorm_core::query::QueryFieldDef<
         entity::Column,
@@ -82,12 +82,247 @@ impl QueryField {
         Self::UPDATED_BY,
     ];
 }
+const __DYNAMIC_FIELDS: &'static [::flystem_seaorm_core::query::DynamicFieldDef] = &[
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "id",
+        kind: ::flystem_seaorm_core::query::FieldKind::Uuid,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "title",
+        kind: ::flystem_seaorm_core::query::FieldKind::String,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "content",
+        kind: ::flystem_seaorm_core::query::FieldKind::String,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "notice_type",
+        kind: ::flystem_seaorm_core::query::FieldKind::String,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "status",
+        kind: ::flystem_seaorm_core::query::FieldKind::String,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "published_at",
+        kind: ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "created_at",
+        kind: ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "created_by",
+        kind: ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "updated_at",
+        kind: ::flystem_seaorm_core::query::FieldKind::DateTimeUtc,
+        tenant_field: false,
+    },
+    ::flystem_seaorm_core::query::DynamicFieldDef {
+        name: "updated_by",
+        kind: ::flystem_seaorm_core::query::USER_ID_FIELD_KIND,
+        tenant_field: false,
+    },
+];
+const __RELATION_EDGES: &'static [::flystem_seaorm_core::query::RelationEdge] = &[];
+/// 运行时静态查询图描述符（供多跳关联 `EXISTS` 引擎与批量摘要加载器递归解析）。
+pub fn query_descriptor() -> &'static ::flystem_seaorm_core::query::EntityQueryDescriptor {
+    static DESC: ::std::sync::OnceLock<
+        ::flystem_seaorm_core::query::EntityQueryDescriptor,
+    > = ::std::sync::OnceLock::new();
+    DESC.get_or_init(|| ::flystem_seaorm_core::query::EntityQueryDescriptor {
+        domain: "sys_notice",
+        table_name: ::sea_orm::EntityName::table_name(&entity::Entity),
+        has_soft_delete: true,
+        fields: __DYNAMIC_FIELDS,
+        relations: __RELATION_EDGES,
+        load_summaries_fn: Some(load_summaries_by_col),
+    })
+}
+/// 按匹配列批量拉取本实体摘要（每跳单条 `IN (...)` SQL，杜绝 N+1；仅实现 `DisplayName` 时输出 `display_name`）。
+pub fn load_summaries_by_col<'a>(
+    db: &'a ::sea_orm::DatabaseConnection,
+    match_col: &'a str,
+    match_vals: &'a [::serde_json::Value],
+    extra_cols: &'a [&'static str],
+) -> ::std::pin::Pin<
+    Box<
+        dyn ::std::future::Future<
+            Output = Result<
+                Vec<(String, ::serde_json::Value)>,
+                ::flystem_seaorm_core::crud::CrudError,
+            >,
+        > + Send + 'a,
+    >,
+> {
+    Box::pin(async move {
+        let Some(binding) = <QueryResolver as ::flystem_seaorm_core::query::QueryFieldResolver<
+            entity::Column,
+        >>::resolve_field(match_col) else {
+            return Ok(Vec::new());
+        };
+        let mut sea_vals = Vec::with_capacity(match_vals.len());
+        for v in match_vals {
+            sea_vals
+                .push(
+                    ::flystem_seaorm_core::query::parse_json_value_for_kind(
+                        match_col,
+                        binding.kind,
+                        v,
+                    )?,
+                );
+        }
+        if sea_vals.is_empty() {
+            return Ok(Vec::new());
+        }
+        use ::sea_orm::{QuerySelect as _, QueryTrait as _};
+        let pk_binding = <QueryResolver as ::flystem_seaorm_core::query::QueryFieldResolver<
+            entity::Column,
+        >>::resolve_field("id")
+            .ok_or_else(|| ::flystem_seaorm_core::crud::CrudError::internal(
+                "missing pk column",
+            ))?;
+        let mut select = entity::Entity::find()
+            .filter(::flystem_seaorm_core::crud::not_deleted(entity::Column::DeletedAt))
+            .filter(binding.column.is_in(sea_vals))
+            .select_only()
+            .column(pk_binding.column);
+        let dn_col: Option<&'static str> = None::<&'static str>;
+        let mut selected_cols: Vec<&'static str> = vec!["id"];
+        if let Some(dcol) = dn_col {
+            if !selected_cols.contains(&dcol) {
+                if let Some(dbind) = <QueryResolver as ::flystem_seaorm_core::query::QueryFieldResolver<
+                    entity::Column,
+                >>::resolve_field(dcol) {
+                    select = select.column(dbind.column);
+                    selected_cols.push(dcol);
+                }
+            }
+        }
+        let mut extra_bindings: Vec<
+            (&'static str, ::flystem_seaorm_core::query::FieldKind),
+        > = Vec::with_capacity(extra_cols.len());
+        for col in extra_cols {
+            if let Some(eb) = <QueryResolver as ::flystem_seaorm_core::query::QueryFieldResolver<
+                entity::Column,
+            >>::resolve_field(col) {
+                if !selected_cols.contains(col) {
+                    select = select.column(eb.column);
+                    selected_cols.push(*col);
+                }
+                extra_bindings.push((*col, eb.kind));
+            }
+        }
+        let stmt = select.build(db.get_database_backend());
+        let rows = db.query_all_raw(stmt).await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some(pk_str) = ::flystem_seaorm_core::query::read_query_result_pk(
+                &row,
+                "id",
+                pk_binding.kind,
+            ) else {
+                continue;
+            };
+            let mut map = ::serde_json::Map::new();
+            map.insert("id".to_string(), ::serde_json::Value::String(pk_str.clone()));
+            if let Some(dcol) = dn_col {
+                if let Some(dn_val) = ::flystem_seaorm_core::query::read_query_result_json(
+                    &row,
+                    dcol,
+                    ::flystem_seaorm_core::query::FieldKind::String,
+                ) {
+                    map.insert("display_name".to_string(), dn_val);
+                }
+            }
+            for (ecol, ekind) in &extra_bindings {
+                if let Some(v) = ::flystem_seaorm_core::query::read_query_result_json(
+                    &row,
+                    ecol,
+                    *ekind,
+                ) {
+                    map.insert((*ecol).to_string(), v);
+                }
+            }
+            out.push((pk_str, ::serde_json::Value::Object(map)));
+        }
+        Ok(out)
+    })
+}
+/// 按主键集合批量查询轻量摘要（走窄列投影 `SELECT id[, <display_name_col>]`，避免拉取无关字段）。
+pub async fn find_summaries_by_ids(
+    db: &::sea_orm::DatabaseConnection,
+    ids: &[Uuid],
+) -> Result<
+    Vec<::flystem_seaorm_core::query::EntitySummary>,
+    ::flystem_seaorm_core::crud::CrudError,
+> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let vals: Vec<::serde_json::Value> = ids
+        .iter()
+        .map(|id| ::serde_json::Value::String(id.to_string()))
+        .collect();
+    let rows = load_summaries_by_col(db, "id", &vals, &[]).await?;
+    Ok(
+        rows
+            .into_iter()
+            .map(|(id, v)| ::flystem_seaorm_core::query::EntitySummary {
+                id,
+                display_name: v
+                    .get("display_name")
+                    .and_then(|d| d.as_str())
+                    .map(str::to_string),
+            })
+            .collect(),
+    )
+}
+/// 按 `PageJsonQuery.include` 批量填充关联实体摘要侧表 `included`。
+pub async fn populate_included(
+    db: &::sea_orm::DatabaseConnection,
+    page: &mut ::flystem_seaorm_core::crud::PagedList<entity::Model>,
+    include: &[String],
+) -> Result<(), ::flystem_seaorm_core::crud::CrudError> {
+    if include.is_empty() {
+        return Ok(());
+    }
+    let items_json: Vec<::serde_json::Value> = page
+        .items
+        .iter()
+        .map(::serde_json::to_value)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| ::flystem_seaorm_core::crud::CrudError::internal(e.to_string()))?;
+    page.included = ::flystem_seaorm_core::query::load_included_relations(
+            db,
+            query_descriptor(),
+            &items_json,
+            include,
+        )
+        .await?;
+    Ok(())
+}
 pub struct QueryResolver;
 impl ::flystem_seaorm_core::query::QueryFieldResolver<entity::Column> for QueryResolver {
     fn resolve_field(
         name: &str,
     ) -> Option<::flystem_seaorm_core::query::QueryFieldBinding<entity::Column>> {
         ::flystem_seaorm_core::query::resolve_from_slice(QueryField::ALL, name)
+    }
+    fn entity_descriptor() -> Option<
+        &'static ::flystem_seaorm_core::query::EntityQueryDescriptor,
+    > {
+        Some(query_descriptor())
     }
 }
 pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
@@ -100,7 +335,7 @@ pub fn query_meta() -> ::flystem_seaorm_core::query::QueryMeta {
             .copied()
             .map(::flystem_seaorm_core::query::QueryFieldDef::to_meta)
             .collect(),
-        relations: Vec::new(),
+        relations: vec![],
     }
 }
 pub async fn find_by_id<C: ConnectionTrait>(
@@ -181,7 +416,7 @@ pub async fn update<C: ConnectionTrait>(
 pub async fn delete<C: ConnectionTrait>(
     db: &C,
     id: Uuid,
-    actor_id: Option<::uuid::Uuid>,
+    actor_id: Option<::flystem_seaorm_core::UserId>,
 ) -> Result<bool, DbErr> {
     let Some(model) = find_by_id(db, id).await? else {
         return Ok(false);

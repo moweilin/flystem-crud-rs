@@ -11,10 +11,13 @@ static-files = []
 storage = ["auth", "dep:flystem-storage", "axum/multipart"]
 system = ["auth", "dep:flystem-system"]
 openapi = ["dep:utoipa", "flystem-seaorm-core/openapi"]
+# 开启统一 JSON 响应信封 `{ code, message, data }`（默认关闭以保持原始 REST 兼容，宿主应用按需启用）
+envelope = []
 
 [dependencies]
 axum.workspace = true
 bytes.workspace = true
+chrono.workspace = true
 inventory.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
@@ -28,5 +31,6 @@ uuid.workspace = true
 flystem-auth = { path = "../flystem-auth", optional = true }
 flystem-config = { path = "../flystem-config" }
 flystem-seaorm-core = { path = "../flystem-seaorm-core" }
+flystem-seaorm-macros = { path = "../flystem-seaorm-macros" }
 flystem-storage = { path = "../flystem-storage", optional = true }
 flystem-system = { path = "../flystem-system", optional = true }

@@ -7,15 +7,20 @@
 //! - 操作符白名单按字段类型族校验，故意不暴露原始 `like`（使用 `contains` / `starts_with` / `ends_with`）
 //! - 租户字段禁止出现在 `filter` / `sort` 中，违规统一返回 `CrudError::BadRequest`
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
+use std::pin::Pin;
+
 use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, EntityTrait, Order, PaginatorTrait, QueryFilter,
-    QueryOrder, Select, Value, sea_query::SimpleExpr,
+    ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, EntityTrait, Order,
+    PaginatorTrait, QueryFilter, QueryOrder, Select, Value,
+    sea_query::{Alias, Expr, ExprTrait, Query as SeaQuery, SimpleExpr},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::crud::{CrudError, PageSpec, PagedList, paginate_select};
+use crate::crud::{CrudError, IncludedMap, PageSpec, PagedList, paginate_select};
 
 fn default_current_page() -> u64 {
     1
@@ -65,7 +70,11 @@ impl From<QueryPage> for PageSpec {
 
 /// 供 `COUNT` / `EXISTS` 使用的查询条件（`filter` + `sort`）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    derive(utoipa::ToSchema),
+    schema(example = json!({}))
+)]
 pub struct JsonQuery {
     #[serde(default)]
     pub filter: Option<FilterNode>,
@@ -73,9 +82,13 @@ pub struct JsonQuery {
     pub sort: Vec<SortSpec>,
 }
 
-/// 供 `PAGE` / `LIST` 使用的分页查询条件（`filter` + `sort` + `page`）。
+/// 供 `PAGE` / `LIST` 使用的分页查询条件（`filter` + `sort` + `page` + 可选 `include` 关联摘要）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    derive(utoipa::ToSchema),
+    schema(example = json!({ "page": { "page": 1, "page_size": 20 } }))
+)]
 pub struct PageJsonQuery {
     #[serde(default)]
     pub filter: Option<FilterNode>,
@@ -83,6 +96,9 @@ pub struct PageJsonQuery {
     pub sort: Vec<SortSpec>,
     #[serde(default)]
     pub page: Option<QueryPage>,
+    /// 可选：按需批量携带的直接或间接关联路径（如 `["category", "category.kind"]`），结果以 JSON:API 侧表 `included` 返回
+    #[serde(default)]
+    pub include: Vec<String>,
 }
 
 impl PageJsonQuery {
@@ -172,12 +188,23 @@ pub enum QueryOp {
     EndsWith,
 }
 
+/// 排序方向枚举（用于 OpenAPI Schema 约束为 `asc` / `desc` 两项）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum SortDir {
+    #[default]
+    Asc,
+    Desc,
+}
+
 /// 排序项。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SortSpec {
     pub field: String,
     #[serde(default = "default_sort_dir")]
+    #[cfg_attr(feature = "openapi", schema(inline, value_type = SortDir, default = "asc"))]
     pub dir: String,
 }
 
@@ -252,6 +279,188 @@ pub struct QueryFieldMeta {
     pub operators: Vec<QueryOp>,
 }
 
+/// 实体关系类型（供 `QueryMeta.relations` 与递归 `EXISTS` 关联引擎使用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum RelationKind {
+    BelongsTo,
+    HasOne,
+    HasMany,
+}
+
+/// `QueryMeta.relations` 中的单条关系描述符（供前端条件构建器沿全局 `/api/_meta` 自动展开多跳关联字段）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct QueryRelationMeta {
+    pub name: String,
+    pub kind: RelationKind,
+    pub target_domain: String,
+    pub from_column: String,
+    pub to_column: String,
+}
+
+/// 静态字段描述符（供运行时多跳关系 `EXISTS` 子查询校验字段类型与租户隔离）。
+#[derive(Debug, Clone, Copy)]
+pub struct DynamicFieldDef {
+    pub name: &'static str,
+    pub kind: FieldKind,
+    pub tenant_field: bool,
+}
+
+/// 静态 1 跳关系边（通过 `target_fn` 指向目标实体的 [`EntityQueryDescriptor`]，天然支持跨 crate 任意多跳递归）。
+#[derive(Debug, Clone, Copy)]
+pub struct RelationEdge {
+    pub name: &'static str,
+    pub kind: RelationKind,
+    pub from_column: &'static str,
+    pub to_column: &'static str,
+    pub target_fn: fn() -> &'static EntityQueryDescriptor,
+}
+
+/// 轻量级实体摘要（仅主键与可选显示名，由窄列投影查询直接构造）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EntitySummary {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// 从 SeaORM 原始 [`sea_orm::QueryResult`] 按 [`FieldKind`] 安全解码单列为 JSON 值
+/// （避免 SQLite `Uuid` BLOB 经 `into_json()` 序列化为字节数组）。
+pub fn read_query_result_json(
+    row: &sea_orm::QueryResult,
+    col: &str,
+    kind: FieldKind,
+) -> Option<serde_json::Value> {
+    match kind {
+        FieldKind::Uuid => row
+            .try_get::<Option<uuid::Uuid>>("", col)
+            .ok()
+            .flatten()
+            .map(|u| serde_json::Value::String(u.to_string())),
+        FieldKind::String => row
+            .try_get::<Option<String>>("", col)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::String),
+        FieldKind::Bool => row
+            .try_get::<Option<bool>>("", col)
+            .ok()
+            .flatten()
+            .map(serde_json::Value::Bool),
+        FieldKind::Int => row
+            .try_get::<Option<i64>>("", col)
+            .ok()
+            .flatten()
+            .map(|n| serde_json::Value::Number(n.into())),
+        FieldKind::Float => row
+            .try_get::<Option<f64>>("", col)
+            .ok()
+            .flatten()
+            .and_then(serde_json::Number::from_f64)
+            .map(serde_json::Value::Number),
+        FieldKind::DateTimeUtc => row
+            .try_get::<Option<chrono::DateTime<chrono::Utc>>>("", col)
+            .ok()
+            .flatten()
+            .map(|d| serde_json::Value::String(d.to_rfc3339())),
+        FieldKind::DateTimeNaive => row
+            .try_get::<Option<chrono::NaiveDateTime>>("", col)
+            .ok()
+            .flatten()
+            .map(|d| serde_json::Value::String(d.to_string())),
+        FieldKind::Date => row
+            .try_get::<Option<chrono::NaiveDate>>("", col)
+            .ok()
+            .flatten()
+            .map(|d| serde_json::Value::String(d.to_string())),
+        FieldKind::Time => row
+            .try_get::<Option<chrono::NaiveTime>>("", col)
+            .ok()
+            .flatten()
+            .map(|t| serde_json::Value::String(t.to_string())),
+        FieldKind::Other => row
+            .try_get::<Option<serde_json::Value>>("", col)
+            .ok()
+            .flatten()
+            .or_else(|| {
+                row.try_get::<Option<String>>("", col)
+                    .ok()
+                    .flatten()
+                    .map(serde_json::Value::String)
+            }),
+    }
+}
+
+/// 从 [`sea_orm::QueryResult`] 按主键 [`FieldKind`] 安全解码主键字符串。
+pub fn read_query_result_pk(
+    row: &sea_orm::QueryResult,
+    col: &str,
+    kind: FieldKind,
+) -> Option<String> {
+    match read_query_result_json(row, col, kind)? {
+        serde_json::Value::String(s) => Some(s),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        other => Some(other.to_string()),
+    }
+}
+
+/// 编译期零开销 `DisplayName` 探测包装器（autoref specialization）：
+/// 仅当实体显式实现 [`crate::DisplayName`] 时返回 `Some(model.display_name())`，未实现时严格返回 `None`（不猜测任何字段名）。
+///
+/// 调用方式：
+/// ```ignore
+/// use flystem_seaorm_core::query::{DisplayNameProbe, TryDisplayName as _, TryDisplayNameFallback as _};
+/// let name = (&DisplayNameProbe(&model)).try_display_name();
+/// ```
+pub struct DisplayNameProbe<'a, T>(pub &'a T);
+
+pub trait TryDisplayName {
+    fn try_display_name(&self) -> Option<&str>;
+}
+
+impl<T: crate::DisplayName> TryDisplayName for DisplayNameProbe<'_, T> {
+    fn try_display_name(&self) -> Option<&str> {
+        Some(self.0.display_name())
+    }
+}
+
+pub trait TryDisplayNameFallback {
+    fn try_display_name(&self) -> Option<&str>;
+}
+
+impl<T> TryDisplayNameFallback for &DisplayNameProbe<'_, T> {
+    fn try_display_name(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// 批量加载关联实体摘要的异步函数指针（每跳 1 条 `WHERE <match_col> IN (...)` SQL，杜绝 N+1）。
+pub type SummaryLoaderFn = for<'a> fn(
+    &'a DatabaseConnection,
+    &'a str,
+    &'a [serde_json::Value],
+    &'a [&'static str],
+) -> Pin<
+    Box<dyn Future<Output = Result<Vec<(String, serde_json::Value)>, CrudError>> + Send + 'a>,
+>;
+
+/// 实体运行时查询图描述符（包含本表名、是否软删、可查询字段、1 跳关系边与批量摘要加载器）。
+#[derive(Debug, Clone, Copy)]
+pub struct EntityQueryDescriptor {
+    pub domain: &'static str,
+    pub table_name: &'static str,
+    pub has_soft_delete: bool,
+    pub fields: &'static [DynamicFieldDef],
+    pub relations: &'static [RelationEdge],
+    pub load_summaries_fn: Option<SummaryLoaderFn>,
+}
+
+/// 默认多跳关联最大深度保护（防恶意超深嵌套 DoS）。
+pub const MAX_RELATION_DEPTH: usize = 8;
+
 /// `GET .../_meta` 或聚合 `GET /api/_meta` 返回的实体查询元信息（统一 `snake_case`）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -261,7 +470,7 @@ pub struct QueryMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
     pub fields: Vec<QueryFieldMeta>,
-    pub relations: Vec<serde_json::Value>,
+    pub relations: Vec<QueryRelationMeta>,
 }
 
 impl QueryMeta {
@@ -437,6 +646,11 @@ pub fn resolve_from_slice<C: ColumnTrait>(
 /// 由代码生成器为每个实体实现的字段白名单解析器。
 pub trait QueryFieldResolver<C: ColumnTrait> {
     fn resolve_field(name: &str) -> Option<QueryFieldBinding<C>>;
+
+    /// 可选：返回当前实体的静态查询图描述符（用于解析多跳关联点分路径如 `category.kind.name`）。
+    fn entity_descriptor() -> Option<&'static EntityQueryDescriptor> {
+        None
+    }
 }
 
 /// 将 `FilterNode` 校验并编译为 SeaORM `Condition`。
@@ -484,9 +698,12 @@ where
     R: QueryFieldResolver<C>,
 {
     if field.contains('.') {
-        return Err(CrudError::bad_request(format!(
-            "当前实体尚未配置关联下钻路径 `{field}`"
-        )));
+        let Some(root_desc) = R::entity_descriptor() else {
+            return Err(CrudError::bad_request(format!(
+                "当前实体尚未配置关联下钻路径 `{field}`"
+            )));
+        };
+        return build_relation_path_expr(root_desc, field, op, args);
     }
     let binding = R::resolve_field(field)
         .ok_or_else(|| CrudError::bad_request(format!("不允许查询未知字段 `{field}`")))?;
@@ -542,6 +759,170 @@ where
         QueryOp::Contains => Ok(col.contains(parse_single_string(field, args)?)),
         QueryOp::StartsWith => Ok(col.starts_with(parse_single_string(field, args)?)),
         QueryOp::EndsWith => Ok(col.ends_with(parse_single_string(field, args)?)),
+    }
+}
+
+fn build_relation_path_expr(
+    root_desc: &'static EntityQueryDescriptor,
+    full_path: &str,
+    op: QueryOp,
+    args: &[serde_json::Value],
+) -> Result<SimpleExpr, CrudError> {
+    let segments: Vec<&str> = full_path.split('.').collect();
+    if segments.len() < 2 || segments.iter().any(|s| s.trim().is_empty()) {
+        return Err(CrudError::bad_request(format!(
+            "非法的关联字段路径 `{full_path}`"
+        )));
+    }
+    let hops = &segments[..segments.len() - 1];
+    let leaf_field = segments[segments.len() - 1];
+    if hops.len() > MAX_RELATION_DEPTH {
+        return Err(CrudError::bad_request(format!(
+            "关联路径 `{full_path}` 超过最大允许深度（最多 {MAX_RELATION_DEPTH} 跳）"
+        )));
+    }
+    build_relation_exists_expr(
+        root_desc,
+        root_desc.table_name,
+        hops,
+        leaf_field,
+        full_path,
+        op,
+        args,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_relation_exists_expr(
+    parent_desc: &'static EntityQueryDescriptor,
+    parent_ref: &str,
+    hops: &[&str],
+    leaf_field: &str,
+    full_path: &str,
+    op: QueryOp,
+    args: &[serde_json::Value],
+    depth: usize,
+) -> Result<SimpleExpr, CrudError> {
+    let rel_name = hops[0];
+    let edge = parent_desc
+        .relations
+        .iter()
+        .find(|r| r.name == rel_name)
+        .ok_or_else(|| {
+            CrudError::bad_request(format!(
+                "实体 `{}` 不存在关联关系 `{rel_name}`（路径 `{full_path}`）",
+                parent_desc.domain
+            ))
+        })?;
+    let target_desc = (edge.target_fn)();
+    let alias_name = format!("_r{depth}");
+    let alias = Alias::new(&alias_name);
+
+    let mut sub = SeaQuery::select();
+    sub.expr(Expr::val(1_i32))
+        .from_as(Alias::new(target_desc.table_name), alias.clone())
+        .and_where(
+            Expr::col((alias.clone(), Alias::new(edge.to_column)))
+                .equals((Alias::new(parent_ref), Alias::new(edge.from_column))),
+        );
+
+    if target_desc.has_soft_delete {
+        sub.and_where(Expr::col((alias.clone(), Alias::new("deleted_at"))).eq(0_i64));
+    }
+
+    let inner_expr = if hops.len() > 1 {
+        build_relation_exists_expr(
+            target_desc,
+            &alias_name,
+            &hops[1..],
+            leaf_field,
+            full_path,
+            op,
+            args,
+            depth + 1,
+        )?
+    } else {
+        let leaf_def = target_desc
+            .fields
+            .iter()
+            .find(|f| f.name == leaf_field)
+            .ok_or_else(|| {
+                CrudError::bad_request(format!(
+                    "关联实体 `{}` 不存在可查询字段 `{leaf_field}`（路径 `{full_path}`）",
+                    target_desc.domain
+                ))
+            })?;
+        if leaf_def.tenant_field {
+            return Err(CrudError::bad_request(format!(
+                "租户字段 `{full_path}` 禁止出现在 filter 中"
+            )));
+        }
+        if !leaf_def.kind.supports(op) {
+            return Err(CrudError::bad_request(format!(
+                "字段 `{full_path}` 不支持操作符 `{op:?}`"
+            )));
+        }
+        build_dynamic_column_expr(
+            Expr::col((alias, Alias::new(leaf_def.name))),
+            full_path,
+            leaf_def.kind,
+            op,
+            args,
+        )?
+    };
+
+    sub.and_where(inner_expr);
+    Ok(Expr::exists(sub))
+}
+
+fn build_dynamic_column_expr(
+    col_expr: SimpleExpr,
+    field: &str,
+    kind: FieldKind,
+    op: QueryOp,
+    args: &[serde_json::Value],
+) -> Result<SimpleExpr, CrudError> {
+    match op {
+        QueryOp::IsNull => {
+            if !args.is_empty() {
+                return Err(CrudError::bad_request("is_null 不接受参数"));
+            }
+            Ok(col_expr.is_null())
+        }
+        QueryOp::IsNotNull => {
+            if !args.is_empty() {
+                return Err(CrudError::bad_request("is_not_null 不接受参数"));
+            }
+            Ok(col_expr.is_not_null())
+        }
+        QueryOp::Eq => Ok(col_expr.eq(parse_single_value(field, kind, args)?)),
+        QueryOp::Ne => Ok(col_expr.ne(parse_single_value(field, kind, args)?)),
+        QueryOp::Gt => Ok(col_expr.gt(parse_single_value(field, kind, args)?)),
+        QueryOp::Gte => Ok(col_expr.gte(parse_single_value(field, kind, args)?)),
+        QueryOp::Lt => Ok(col_expr.lt(parse_single_value(field, kind, args)?)),
+        QueryOp::Lte => Ok(col_expr.lte(parse_single_value(field, kind, args)?)),
+        QueryOp::Between => {
+            if args.len() != 2 {
+                return Err(CrudError::bad_request(format!(
+                    "字段 `{field}` 的 between 需要 2 个参数"
+                )));
+            }
+            let from = parse_json_arg(field, kind, &args[0])?;
+            let to = parse_json_arg(field, kind, &args[1])?;
+            Ok(col_expr.between(from, to))
+        }
+        QueryOp::In => {
+            let vals = parse_list_values(field, kind, args)?;
+            Ok(col_expr.is_in(vals))
+        }
+        QueryOp::NotIn => {
+            let vals = parse_list_values(field, kind, args)?;
+            Ok(col_expr.is_not_in(vals))
+        }
+        QueryOp::Contains => Ok(col_expr.like(format!("%{}%", parse_single_string(field, args)?))),
+        QueryOp::StartsWith => Ok(col_expr.like(format!("{}%", parse_single_string(field, args)?))),
+        QueryOp::EndsWith => Ok(col_expr.like(format!("%{}", parse_single_string(field, args)?))),
     }
 }
 
@@ -748,6 +1129,190 @@ where
     Ok(filtered.count(db).await?)
 }
 
+/// 将 JSON 值解析为单个 [`Value`]（供生成代码的批量摘要加载器解析 `IN (...)` 参数复用）。
+pub fn parse_json_value_for_kind(
+    field: &str,
+    kind: FieldKind,
+    val: &serde_json::Value,
+) -> Result<Value, CrudError> {
+    parse_json_arg(field, kind, val)
+}
+
+#[derive(Default)]
+struct IncludeTreeNode {
+    children: BTreeMap<String, IncludeTreeNode>,
+}
+
+/// 按 `include` 路径集合（如 `["category", "category.kind"]`）逐跳批量加载关联实体摘要到 [`IncludedMap`]（零 N+1）。
+///
+/// - 仅当目标实体显式实现了 [`crate::DisplayName`] 时在摘要中写入 `"display_name"`；
+/// - 若某跳后还有间接子跳，自动在该层摘要中附带下一跳外键（如 `"kind_id"`）供前端 O(1) 链式索引。
+pub async fn load_included_relations(
+    db: &DatabaseConnection,
+    root_desc: &'static EntityQueryDescriptor,
+    root_items: &[serde_json::Value],
+    include_paths: &[String],
+) -> Result<IncludedMap, CrudError> {
+    if include_paths.is_empty() {
+        return Ok(IncludedMap::new());
+    }
+
+    let mut tree = IncludeTreeNode::default();
+    for raw in include_paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let segs: Vec<&str> = trimmed.split('.').collect();
+        if segs.iter().any(|s| s.trim().is_empty()) {
+            return Err(CrudError::bad_request(format!(
+                "非法的 include 路径 `{trimmed}`"
+            )));
+        }
+        if segs.len() > MAX_RELATION_DEPTH {
+            return Err(CrudError::bad_request(format!(
+                "include 路径 `{trimmed}` 超过最大允许深度（最多 {MAX_RELATION_DEPTH} 跳）"
+            )));
+        }
+        let mut cur = &mut tree;
+        for seg in segs {
+            cur = cur.children.entry(seg.to_string()).or_default();
+        }
+    }
+
+    // 即使 root_items 为空，仍先静态校验所有 include 路径是否合法
+    validate_include_tree(root_desc, &tree, "")?;
+
+    let mut included = IncludedMap::new();
+    if root_items.is_empty() {
+        return Ok(included);
+    }
+
+    load_include_level(db, root_desc, root_items, &tree, &mut included).await?;
+    Ok(included)
+}
+
+fn validate_include_tree(
+    parent_desc: &'static EntityQueryDescriptor,
+    node: &IncludeTreeNode,
+    prefix: &str,
+) -> Result<(), CrudError> {
+    for (rel_name, child) in &node.children {
+        let full = if prefix.is_empty() {
+            rel_name.clone()
+        } else {
+            format!("{prefix}.{rel_name}")
+        };
+        let edge = parent_desc
+            .relations
+            .iter()
+            .find(|r| r.name == rel_name)
+            .ok_or_else(|| {
+                CrudError::bad_request(format!(
+                    "实体 `{}` 不存在关联关系 `{rel_name}`（include `{full}`）",
+                    parent_desc.domain
+                ))
+            })?;
+        let target_desc = (edge.target_fn)();
+        validate_include_tree(target_desc, child, &full)?;
+    }
+    Ok(())
+}
+
+fn load_include_level<'a>(
+    db: &'a DatabaseConnection,
+    parent_desc: &'static EntityQueryDescriptor,
+    parent_records: &'a [serde_json::Value],
+    node: &'a IncludeTreeNode,
+    included: &'a mut IncludedMap,
+) -> Pin<Box<dyn Future<Output = Result<(), CrudError>> + Send + 'a>> {
+    Box::pin(async move {
+        for (rel_name, child) in &node.children {
+            let Some(edge) = parent_desc.relations.iter().find(|r| r.name == rel_name) else {
+                continue;
+            };
+            let target_desc = (edge.target_fn)();
+            let Some(loader) = target_desc.load_summaries_fn else {
+                continue;
+            };
+
+            // 若有下一跳子 include，要求目标摘要保留下一跳外键列（以及 has_many 时保留匹配列）
+            let mut extra_cols: Vec<&'static str> = Vec::new();
+            if edge.kind == RelationKind::HasMany && edge.to_column != "id" {
+                extra_cols.push(edge.to_column);
+            }
+            for child_rel_name in child.children.keys() {
+                if let Some(child_edge) =
+                    target_desc.relations.iter().find(|r| r.name == child_rel_name)
+                {
+                    if !extra_cols.contains(&child_edge.from_column) {
+                        extra_cols.push(child_edge.from_column);
+                    }
+                }
+            }
+
+            // 收集当前层父记录中非空且去重的关联键值；
+            // 若按主键 `id` 匹配且目标摘要已存在于 `included[domain]` 且包含全部所需 `extra_cols`，直接复用缓存跳过重复查库
+            let mut seen_keys = BTreeSet::<String>::new();
+            let mut unique_vals = Vec::<serde_json::Value>::new();
+            let mut next_parents = Vec::<serde_json::Value>::new();
+            let existing_domain_map = included.get(target_desc.domain);
+            for rec in parent_records {
+                if let Some(v) = rec.get(edge.from_column) {
+                    if v.is_null() {
+                        continue;
+                    }
+                    let key = match v {
+                        serde_json::Value::String(s) if !s.trim().is_empty() => s.clone(),
+                        serde_json::Value::Number(n) => n.to_string(),
+                        _ => continue,
+                    };
+                    if !seen_keys.insert(key.clone()) {
+                        continue;
+                    }
+                    if edge.to_column == "id" {
+                        if let Some(cached) = existing_domain_map.and_then(|m| m.get(&key)) {
+                            let has_all_extras = extra_cols.iter().all(|col| {
+                                cached.as_object().is_some_and(|obj| obj.contains_key(*col))
+                            });
+                            if has_all_extras {
+                                next_parents.push(cached.clone());
+                                continue;
+                            }
+                        }
+                    }
+                    unique_vals.push(v.clone());
+                }
+            }
+
+            if !unique_vals.is_empty() {
+                let loaded = loader(db, edge.to_column, &unique_vals, &extra_cols).await?;
+                let domain_map = included.entry(target_desc.domain.to_string()).or_default();
+                for (pk_str, summary) in loaded {
+                    if let Some(existing) = domain_map.get_mut(&pk_str) {
+                        if let (Some(dst), Some(src)) =
+                            (existing.as_object_mut(), summary.as_object())
+                        {
+                            for (k, v) in src {
+                                dst.entry(k.clone()).or_insert_with(|| v.clone());
+                            }
+                        }
+                        next_parents.push(existing.clone());
+                    } else {
+                        domain_map.insert(pk_str, summary.clone());
+                        next_parents.push(summary);
+                    }
+                }
+            }
+
+            if !child.children.is_empty() && !next_parents.is_empty() {
+                load_include_level(db, target_desc, &next_parents, child, included).await?;
+            }
+        }
+        Ok(())
+    })
+}
+
 /// 按 `JsonQuery` 判断是否存在命中记录。
 pub async fn exists_json_query<E, R, C>(
     select: Select<E>,
@@ -900,5 +1465,317 @@ mod tests {
         let admin_json = serde_json::to_string(&admin).unwrap();
         assert!(admin_json.contains("\"tenant_id\""));
         assert!(!admin_json.contains("tenant_field"));
+    }
+
+    #[test]
+    fn builds_multi_hop_relation_exists_sql() {
+        static KIND_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "kind",
+            table_name: "demo_kinds",
+            has_soft_delete: true,
+            fields: &[
+                DynamicFieldDef {
+                    name: "id",
+                    kind: FieldKind::Int,
+                    tenant_field: false,
+                },
+                DynamicFieldDef {
+                    name: "name",
+                    kind: FieldKind::String,
+                    tenant_field: false,
+                },
+                DynamicFieldDef {
+                    name: "tenant_id",
+                    kind: FieldKind::Int,
+                    tenant_field: true,
+                },
+            ],
+            relations: &[],
+            load_summaries_fn: None,
+        };
+        fn kind_desc() -> &'static EntityQueryDescriptor {
+            &KIND_DESC
+        }
+
+        static CATEGORY_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "category",
+            table_name: "demo_categories",
+            has_soft_delete: true,
+            fields: &[
+                DynamicFieldDef {
+                    name: "id",
+                    kind: FieldKind::Int,
+                    tenant_field: false,
+                },
+                DynamicFieldDef {
+                    name: "name",
+                    kind: FieldKind::String,
+                    tenant_field: false,
+                },
+            ],
+            relations: &[RelationEdge {
+                name: "kind",
+                kind: RelationKind::BelongsTo,
+                from_column: "kind_id",
+                to_column: "id",
+                target_fn: kind_desc,
+            }],
+            load_summaries_fn: None,
+        };
+        fn category_desc() -> &'static EntityQueryDescriptor {
+            &CATEGORY_DESC
+        }
+
+        static BOOK_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "book",
+            table_name: "books",
+            has_soft_delete: false,
+            fields: &[DynamicFieldDef {
+                name: "title",
+                kind: FieldKind::String,
+                tenant_field: false,
+            }],
+            relations: &[RelationEdge {
+                name: "category",
+                kind: RelationKind::BelongsTo,
+                from_column: "category_id",
+                to_column: "id",
+                target_fn: category_desc,
+            }],
+            load_summaries_fn: None,
+        };
+
+        struct RelBookResolver;
+        impl QueryFieldResolver<Column> for RelBookResolver {
+            fn resolve_field(name: &str) -> Option<QueryFieldBinding<Column>> {
+                BookResolver::resolve_field(name)
+            }
+            fn entity_descriptor() -> Option<&'static EntityQueryDescriptor> {
+                Some(&BOOK_DESC)
+            }
+        }
+
+        // 1 跳关联模糊查：category.name contains "Rust"
+        let q1 = JsonQuery {
+            filter: Some(FilterNode::leaf(
+                "category.name",
+                QueryOp::Contains,
+                vec![serde_json::json!("Rust")],
+            )),
+            sort: vec![],
+        };
+        let sql1 = apply_json_query::<Entity, RelBookResolver>(Entity::find(), &q1)
+            .unwrap()
+            .build(DatabaseBackend::Postgres)
+            .to_string();
+        assert!(sql1.contains("EXISTS"), "sql1: {sql1}");
+        assert!(sql1.contains("\"demo_categories\" AS \"_r0\""), "sql1: {sql1}");
+        assert!(sql1.contains("\"_r0\".\"deleted_at\" = 0"), "sql1: {sql1}");
+        assert!(sql1.contains("\"_r0\".\"name\" LIKE '%Rust%'"), "sql1: {sql1}");
+
+        // 2 跳多级关联：category.kind.name eq "Tech"
+        let q2 = JsonQuery {
+            filter: Some(FilterNode::leaf(
+                "category.kind.name",
+                QueryOp::Eq,
+                vec![serde_json::json!("Tech")],
+            )),
+            sort: vec![],
+        };
+        let sql2 = apply_json_query::<Entity, RelBookResolver>(Entity::find(), &q2)
+            .unwrap()
+            .build(DatabaseBackend::Postgres)
+            .to_string();
+        assert!(sql2.contains("\"demo_categories\" AS \"_r0\""), "sql2: {sql2}");
+        assert!(sql2.contains("\"demo_kinds\" AS \"_r1\""), "sql2: {sql2}");
+        assert!(sql2.contains("\"_r1\".\"id\" = \"_r0\".\"kind_id\""), "sql2: {sql2}");
+        assert!(sql2.contains("\"_r1\".\"deleted_at\" = 0"), "sql2: {sql2}");
+        assert!(sql2.contains("\"_r1\".\"name\" = 'Tech'"), "sql2: {sql2}");
+
+        // 租户字段禁止过滤
+        let bad_tenant = JsonQuery {
+            filter: Some(FilterNode::leaf(
+                "category.kind.tenant_id",
+                QueryOp::Eq,
+                vec![serde_json::json!(1)],
+            )),
+            sort: vec![],
+        };
+        assert!(apply_json_query::<Entity, RelBookResolver>(Entity::find(), &bad_tenant).is_err());
+
+        // 未知关系报错
+        let bad_rel = JsonQuery {
+            filter: Some(FilterNode::leaf(
+                "unknown.name",
+                QueryOp::Eq,
+                vec![serde_json::json!("x")],
+            )),
+            sort: vec![],
+        };
+        assert!(apply_json_query::<Entity, RelBookResolver>(Entity::find(), &bad_rel).is_err());
+    }
+
+    fn block_on_ready<F: Future>(fut: F) -> F::Output {
+        use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+        const VTABLE: RawWakerVTable = RawWakerVTable::new(
+            |p| RawWaker::new(p, &VTABLE),
+            |_| {},
+            |_| {},
+            |_| {},
+        );
+        // SAFETY: noop waker for immediately-ready test futures.
+        let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+        let mut cx = Context::from_waker(&waker);
+        let mut fut = std::pin::pin!(fut);
+        match fut.as_mut().poll(&mut cx) {
+            Poll::Ready(v) => v,
+            Poll::Pending => panic!("unexpected Pending in unit test"),
+        }
+    }
+
+    #[test]
+    fn loads_direct_and_indirect_included_summaries_and_strict_display_name() {
+        struct WithDisplay {
+            title: String,
+        }
+        impl crate::DisplayName for WithDisplay {
+            fn display_name(&self) -> &str {
+                &self.title
+            }
+        }
+        struct WithoutDisplay {
+            #[allow(dead_code)]
+            name: String,
+        }
+
+        let a = WithDisplay {
+            title: "Rust 编程之道".into(),
+        };
+        let b = WithoutDisplay {
+            name: "ShouldNotLeak".into(),
+        };
+        assert_eq!(
+            (&DisplayNameProbe(&a)).try_display_name(),
+            Some("Rust 编程之道")
+        );
+        assert_eq!((&DisplayNameProbe(&b)).try_display_name(), None);
+
+        fn load_kind<'a>(
+            _db: &'a DatabaseConnection,
+            _match_col: &'a str,
+            vals: &'a [serde_json::Value],
+            _extra: &'a [&'static str],
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<Vec<(String, serde_json::Value)>, CrudError>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                assert_eq!(vals, &[serde_json::json!("k1")]);
+                Ok(vec![(
+                    "k1".to_string(),
+                    serde_json::json!({ "id": "k1", "display_name": "技术" }),
+                )])
+            })
+        }
+
+        fn load_cat<'a>(
+            _db: &'a DatabaseConnection,
+            _match_col: &'a str,
+            vals: &'a [serde_json::Value],
+            extra: &'a [&'static str],
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<Vec<(String, serde_json::Value)>, CrudError>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                // 两本书共用 c1，应自动去重为 1 个值，且因存在子跳 category.kind 而请求保留 kind_id
+                assert_eq!(vals, &[serde_json::json!("c1")]);
+                assert!(extra.contains(&"kind_id"));
+                Ok(vec![(
+                    "c1".to_string(),
+                    serde_json::json!({ "id": "c1", "display_name": "Rust 与系统编程", "kind_id": "k1" }),
+                )])
+            })
+        }
+
+        static K_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "kind",
+            table_name: "demo_kinds",
+            has_soft_delete: true,
+            fields: &[],
+            relations: &[],
+            load_summaries_fn: Some(load_kind),
+        };
+        fn k_fn() -> &'static EntityQueryDescriptor {
+            &K_DESC
+        }
+
+        static C_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "category",
+            table_name: "demo_categories",
+            has_soft_delete: true,
+            fields: &[],
+            relations: &[RelationEdge {
+                name: "kind",
+                kind: RelationKind::BelongsTo,
+                from_column: "kind_id",
+                to_column: "id",
+                target_fn: k_fn,
+            }],
+            load_summaries_fn: Some(load_cat),
+        };
+        fn c_fn() -> &'static EntityQueryDescriptor {
+            &C_DESC
+        }
+
+        static B_DESC: EntityQueryDescriptor = EntityQueryDescriptor {
+            domain: "book",
+            table_name: "demo_books",
+            has_soft_delete: true,
+            fields: &[],
+            relations: &[RelationEdge {
+                name: "category",
+                kind: RelationKind::BelongsTo,
+                from_column: "category_id",
+                to_column: "id",
+                target_fn: c_fn,
+            }],
+            load_summaries_fn: None,
+        };
+
+        let db = DatabaseConnection::default();
+        let items = vec![
+            serde_json::json!({ "id": "b1", "category_id": "c1" }),
+            serde_json::json!({ "id": "b2", "category_id": "c1" }),
+        ];
+        let included = block_on_ready(load_included_relations(
+            &db,
+            &B_DESC,
+            &items,
+            &["category".into(), "category.kind".into()],
+        ))
+        .unwrap();
+
+        assert_eq!(
+            included["category"]["c1"]["display_name"],
+            serde_json::json!("Rust 与系统编程")
+        );
+        assert_eq!(included["category"]["c1"]["kind_id"], serde_json::json!("k1"));
+        assert_eq!(included["kind"]["k1"]["display_name"], serde_json::json!("技术"));
+
+        // 非法 include 路径报错
+        assert!(block_on_ready(load_included_relations(
+            &db,
+            &B_DESC,
+            &items,
+            &["category.nope".into()]
+        ))
+        .is_err());
     }
 }

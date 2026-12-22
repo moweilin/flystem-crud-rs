@@ -7,6 +7,10 @@ url = "sqlite::memory:"
 
 [auth]
 required = true
+admin_user = "admin"
+admin_password = "Flystem@2026!"
+force_change_password = false
+login_page_enabled = true
 
 [app]
 route_prefix = "/api"

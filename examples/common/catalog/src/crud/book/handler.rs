@@ -42,9 +42,10 @@ where
         (
             status = 200,
             description = "分页列表",
-            body = ::flystem_seaorm_core::crud::PagedList<entity::Model>
+            body = ::flystem_axum::ApiResponse<::flystem_seaorm_core::crud::PagedList<entity::Model>>
         )
     ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
@@ -52,7 +53,7 @@ async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Query(page): ::axum::extract::Query<::flystem_axum::PageQuery>,
 ) -> Result<
-    ::axum::Json<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
+    ::flystem_axum::ApiResponse<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
     ::flystem_axum::ApiError,
 > {
     user.require_permission("demo:book:read")?;
@@ -62,7 +63,7 @@ async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
             ::flystem_seaorm_core::crud::PageSpec::new(page.page, page.page_size),
         )
         .await?;
-    Ok(::axum::Json(res))
+    Ok(::flystem_axum::ApiResponse::ok(res))
 }
 #[::utoipa::path(
     post,
@@ -73,9 +74,10 @@ async fn handle_list<S: ::flystem_axum::auth::HasCrudState>(
         (
             status = 200,
             description = "JsonQuery 条件分页",
-            body = ::flystem_seaorm_core::crud::PagedList<entity::Model>
+            body = ::flystem_axum::ApiResponse<::flystem_seaorm_core::crud::PagedList<entity::Model>>
         )
     ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
@@ -83,12 +85,16 @@ async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
 ) -> Result<
-    ::axum::Json<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
+    ::flystem_axum::ApiResponse<::flystem_seaorm_core::crud::PagedList<entity::Model>>,
     ::flystem_axum::ApiError,
 > {
     user.require_permission("demo:book:read")?;
     let db = state.crud_db();
-    Ok(::axum::Json(service::query_page(&db, &q).await?))
+    let mut res = service::query_page(&db, &q).await?;
+    if !q.include.is_empty() {
+        super::repo::populate_included(&db, &mut res, &q.include).await?;
+    }
+    Ok(::flystem_axum::ApiResponse::ok(res))
 }
 #[::utoipa::path(
     post,
@@ -96,53 +102,85 @@ async fn handle_query_page<S: ::flystem_axum::auth::HasCrudState>(
     tag = "book",
     request_body = ::flystem_seaorm_core::query::PageJsonQuery,
     responses(
-        (status = 200, description = "JsonQuery 条件列表", body = [entity::Model])
+        (
+            status = 200,
+            description = "JsonQuery 条件列表（含可选关联摘要 included）",
+            body = ::flystem_axum::ApiResponse<::flystem_seaorm_core::crud::ListResponse<entity::Model>>
+        )
     ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_query_list<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::PageJsonQuery>,
-) -> Result<::axum::Json<Vec<entity::Model>>, ::flystem_axum::ApiError> {
+) -> Result<
+    ::flystem_axum::ApiResponse<
+        ::flystem_seaorm_core::crud::ListResponse<entity::Model>,
+    >,
+    ::flystem_axum::ApiError,
+> {
     user.require_permission("demo:book:read")?;
     let db = state.crud_db();
-    let res = service::query_page(&db, &q).await?;
-    Ok(::axum::Json(res.items))
+    let mut res = service::query_page(&db, &q).await?;
+    if !q.include.is_empty() {
+        super::repo::populate_included(&db, &mut res, &q.include).await?;
+    }
+    Ok(
+        ::flystem_axum::ApiResponse::ok(::flystem_seaorm_core::crud::ListResponse {
+            items: res.items,
+            included: res.included,
+        }),
+    )
 }
 #[::utoipa::path(
     post,
     path = "/book/count",
     tag = "book",
     request_body = ::flystem_seaorm_core::query::JsonQuery,
-    responses((status = 200, description = "条件命中计数", body = u64)),
+    responses(
+        (
+            status = 200,
+            description = "条件命中计数",
+            body = ::flystem_axum::ApiResponse<u64>
+        )
+    ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_count<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
-) -> Result<::axum::Json<u64>, ::flystem_axum::ApiError> {
+) -> Result<::flystem_axum::ApiResponse<u64>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
     let db = state.crud_db();
-    Ok(::axum::Json(service::count(&db, &q).await?))
+    Ok(::flystem_axum::ApiResponse::ok(service::count(&db, &q).await?))
 }
 #[::utoipa::path(
     post,
     path = "/book/exists",
     tag = "book",
     request_body = ::flystem_seaorm_core::query::JsonQuery,
-    responses((status = 200, description = "条件命中判断", body = bool)),
+    responses(
+        (
+            status = 200,
+            description = "条件命中判断",
+            body = ::flystem_axum::ApiResponse<bool>
+        )
+    ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(q): ::axum::Json<::flystem_seaorm_core::query::JsonQuery>,
-) -> Result<::axum::Json<bool>, ::flystem_axum::ApiError> {
+) -> Result<::flystem_axum::ApiResponse<bool>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
     let db = state.crud_db();
-    Ok(::axum::Json(service::exists(&db, &q).await?))
+    Ok(::flystem_axum::ApiResponse::ok(service::exists(&db, &q).await?))
 }
 #[::utoipa::path(
     get,
@@ -152,26 +190,34 @@ async fn handle_exists<S: ::flystem_axum::auth::HasCrudState>(
         (
             status = 200,
             description = "实体查询元信息",
-            body = ::flystem_seaorm_core::query::QueryMeta
+            body = ::flystem_axum::ApiResponse<::flystem_seaorm_core::query::QueryMeta>
         )
     ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_meta<S: ::flystem_axum::auth::HasCrudState>(
     user: ::flystem_axum::auth::CrudAuth,
 ) -> Result<
-    ::axum::Json<::flystem_seaorm_core::query::QueryMeta>,
+    ::flystem_axum::ApiResponse<::flystem_seaorm_core::query::QueryMeta>,
     ::flystem_axum::ApiError,
 > {
     user.require_permission("demo:book:read")?;
-    Ok(::axum::Json(service::query_meta().for_role(user.is_admin())))
+    Ok(::flystem_axum::ApiResponse::ok(service::query_meta().for_role(user.is_admin())))
 }
 #[::utoipa::path(
     post,
     path = "/book",
     tag = "book",
     request_body = service::CreateDto,
-    responses((status = 201, description = "创建成功", body = entity::Model)),
+    responses(
+        (
+            status = 201,
+            description = "创建成功",
+            body = ::flystem_axum::ApiResponse<entity::Model>
+        )
+    ),
+    description = "所需权限: `demo:book:create`",
     security(("bearer_auth" = []))
 )]
 async fn handle_create<
@@ -182,15 +228,12 @@ async fn handle_create<
     ::axum::Extension(hooks): ::axum::Extension<::std::sync::Arc<H>>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::Json(dto): ::axum::Json<service::CreateDto>,
-) -> Result<
-    (::axum::http::StatusCode, ::axum::Json<entity::Model>),
-    ::flystem_axum::ApiError,
-> {
-    user.require_permission("demo:book:write")?;
+) -> Result<::flystem_axum::ApiResponse<entity::Model>, ::flystem_axum::ApiError> {
+    user.require_permission("demo:book:create")?;
     let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     let created = service::create_with_hooks(&db, dto, actor_id, hooks.as_ref()).await?;
-    Ok((::axum::http::StatusCode::CREATED, ::axum::Json(created)))
+    Ok(::flystem_axum::ApiResponse::created(created))
 }
 #[::utoipa::path(
     get,
@@ -198,19 +241,24 @@ async fn handle_create<
     tag = "book",
     params(("id" = Uuid, Path, description = "主键 ID")),
     responses(
-        (status = 200, description = "单条详情", body = entity::Model),
+        (
+            status = 200,
+            description = "单条详情",
+            body = ::flystem_axum::ApiResponse<entity::Model>
+        ),
         (status = 404, description = "记录不存在")
     ),
+    description = "所需权限: `demo:book:read`",
     security(("bearer_auth" = []))
 )]
 async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
     ::axum::extract::State(state): ::axum::extract::State<S>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
-) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
+) -> Result<::flystem_axum::ApiResponse<entity::Model>, ::flystem_axum::ApiError> {
     user.require_permission("demo:book:read")?;
     let db = state.crud_db();
-    Ok(::axum::Json(service::get(&db, id).await?))
+    Ok(::flystem_axum::ApiResponse::ok(service::get(&db, id).await?))
 }
 #[::utoipa::path(
     put,
@@ -219,9 +267,14 @@ async fn handle_get<S: ::flystem_axum::auth::HasCrudState>(
     params(("id" = Uuid, Path, description = "主键 ID")),
     request_body = service::UpdateDto,
     responses(
-        (status = 200, description = "更新成功", body = entity::Model),
+        (
+            status = 200,
+            description = "更新成功",
+            body = ::flystem_axum::ApiResponse<entity::Model>
+        ),
         (status = 404, description = "记录不存在")
     ),
+    description = "所需权限: `demo:book:update`",
     security(("bearer_auth" = []))
 )]
 async fn handle_update<
@@ -233,13 +286,13 @@ async fn handle_update<
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
     ::axum::Json(dto): ::axum::Json<service::UpdateDto>,
-) -> Result<::axum::Json<entity::Model>, ::flystem_axum::ApiError> {
-    user.require_permission("demo:book:write")?;
+) -> Result<::flystem_axum::ApiResponse<entity::Model>, ::flystem_axum::ApiError> {
+    user.require_permission("demo:book:update")?;
     let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     let updated = service::update_with_hooks(&db, id, dto, actor_id, hooks.as_ref())
         .await?;
-    Ok(::axum::Json(updated))
+    Ok(::flystem_axum::ApiResponse::ok(updated))
 }
 #[::utoipa::path(
     delete,
@@ -247,9 +300,14 @@ async fn handle_update<
     tag = "book",
     params(("id" = Uuid, Path, description = "主键 ID")),
     responses(
-        (status = 200, description = "删除成功"),
+        (
+            status = 200,
+            description = "删除成功",
+            body = ::flystem_axum::EmptyResponse
+        ),
         (status = 404, description = "记录不存在")
     ),
+    description = "所需权限: `demo:book:delete`",
     security(("bearer_auth" = []))
 )]
 async fn handle_delete<
@@ -260,12 +318,12 @@ async fn handle_delete<
     ::axum::Extension(hooks): ::axum::Extension<::std::sync::Arc<H>>,
     user: ::flystem_axum::auth::CrudAuth,
     ::axum::extract::Path(id): ::axum::extract::Path<Uuid>,
-) -> Result<::axum::Json<::serde_json::Value>, ::flystem_axum::ApiError> {
-    user.require_permission("demo:book:write")?;
+) -> Result<::flystem_axum::EmptyResponse, ::flystem_axum::ApiError> {
+    user.require_permission("demo:book:delete")?;
     let actor_id = user.actor_id().and_then(::flystem_seaorm_core::user_id_from_uuid);
     let db = state.crud_db();
     service::delete_with_hooks(&db, id, actor_id, hooks.as_ref()).await?;
-    Ok(::axum::Json(::serde_json::json!({ "ok" : true })))
+    Ok(::flystem_axum::ApiResponse::empty())
 }
 #[derive(::utoipa::OpenApi)]
 #[openapi(
@@ -296,6 +354,8 @@ async fn handle_delete<
             ::flystem_seaorm_core::query::FieldKind,
             ::flystem_seaorm_core::query::SortSpec,
             ::flystem_seaorm_core::query::QueryFieldMeta,
+            ::flystem_seaorm_core::query::QueryRelationMeta,
+            ::flystem_seaorm_core::query::RelationKind,
             ::flystem_seaorm_core::query::QueryMeta,
         )
     )
@@ -309,4 +369,20 @@ fn entity_openapi() -> ::utoipa::openapi::OpenApi {
     Some("demo:book:read"), router:: < ::flystem_axum::auth::AuthState >,
     super::repo::query_meta,).with_schema(| sb | sb.register(entity::Entity))
     .with_openapi(entity_openapi)
+}
+::flystem_axum::registry::inventory::submit! {
+    ::flystem_axum::registry::PermissionRegistration::new("demo:book:read", "demo",
+    "查看图书")
+}
+::flystem_axum::registry::inventory::submit! {
+    ::flystem_axum::registry::PermissionRegistration::new("demo:book:create", "demo",
+    "创建图书")
+}
+::flystem_axum::registry::inventory::submit! {
+    ::flystem_axum::registry::PermissionRegistration::new("demo:book:update", "demo",
+    "更新图书")
+}
+::flystem_axum::registry::inventory::submit! {
+    ::flystem_axum::registry::PermissionRegistration::new("demo:book:delete", "demo",
+    "删除图书")
 }

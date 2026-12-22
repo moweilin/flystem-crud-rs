@@ -938,9 +938,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
+ "chrono",
  "flystem-auth",
  "flystem-config",
  "flystem-seaorm-core",
+ "flystem-seaorm-macros",
  "flystem-storage",
  "flystem-system",
  "inventory",

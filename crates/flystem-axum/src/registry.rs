@@ -5,11 +5,12 @@
 //! 应用启动时通过 [`auto_router`] / [`auto_meta_all`] / [`auto_swagger_router`] 自动汇聚，
 //! 无需在 `main.rs` 中逐一手动注册路由或合并 OpenAPI 文档。
 
+use axum::Router;
 use axum::routing::get;
-use axum::{Json, Router};
 use flystem_seaorm_core::query::QueryMeta;
 use sea_orm::{DatabaseConnection, DbErr, schema::SchemaBuilder};
 
+use crate::ApiResponse;
 use crate::auth::{AuthState, CrudAuth};
 
 pub use inventory;
@@ -66,6 +67,79 @@ impl CrudRegistration {
 }
 
 inventory::collect!(CrudRegistration);
+
+/// 供非 CRUD 的自定义 Axum 模块通过 `inventory::submit!` 自注册 OpenAPI 片段。
+#[cfg(feature = "openapi")]
+pub struct OpenApiRegistration {
+    pub openapi_fn: fn() -> utoipa::openapi::OpenApi,
+}
+
+#[cfg(feature = "openapi")]
+inventory::collect!(OpenApiRegistration);
+
+/// 单个接口/菜单权限码目录条目（由 `GET /api/auth/permissions` 返回，供角色授权与菜单配置下拉选择）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PermissionInfo {
+    pub code: String,
+    pub group: String,
+    pub description: String,
+}
+
+/// 链接期权限目录自注册描述符（由 `#[require_permission]`、`#[flystem_crud]`、`register_permissions!` 或手动 `inventory::submit!` 提交）。
+pub struct PermissionRegistration {
+    pub code: &'static str,
+    pub group: &'static str,
+    pub description: &'static str,
+}
+
+impl PermissionRegistration {
+    pub const fn new(code: &'static str, group: &'static str, description: &'static str) -> Self {
+        Self {
+            code,
+            group,
+            description,
+        }
+    }
+}
+
+inventory::collect!(PermissionRegistration);
+
+/// 收集全站所有已注册权限码（按 `code` 去重并字典序排序；同一 `code` 多次注册时优先保留非空 `description` 与 `group`）。
+pub fn registered_permissions() -> Vec<PermissionInfo> {
+    let mut map: std::collections::BTreeMap<String, PermissionInfo> =
+        std::collections::BTreeMap::new();
+    for reg in inventory::iter::<PermissionRegistration>() {
+        let code = reg.code.trim();
+        if code.is_empty() {
+            continue;
+        }
+        let group = {
+            let g = reg.group.trim();
+            if g.is_empty() {
+                flystem_seaorm_core::permission::permission_group(code)
+            } else {
+                g
+            }
+        };
+        let desc = reg.description.trim();
+        map.entry(code.to_string())
+            .and_modify(|existing| {
+                if existing.description.is_empty() && !desc.is_empty() {
+                    existing.description = desc.to_string();
+                }
+                if (existing.group.is_empty() || existing.group == "default") && !group.is_empty() {
+                    existing.group = group.to_string();
+                }
+            })
+            .or_insert_with(|| PermissionInfo {
+                code: code.to_string(),
+                group: group.to_string(),
+                description: desc.to_string(),
+            });
+    }
+    map.into_values().collect()
+}
 
 /// 自动同步全部已自注册实体的数据库表结构（支持 PostgreSQL / SQLite / MySQL）。
 pub async fn sync_registered_schemas(db: &DatabaseConnection) -> Result<(), DbErr> {
@@ -140,7 +214,7 @@ pub fn auto_router(auth: AuthState, route_prefix: &str, meta_route: &str) -> Rou
     router.with_state(auth)
 }
 
-fn handle_auto_meta(user: CrudAuth, route_prefix: &str) -> Json<Vec<QueryMeta>> {
+fn handle_auto_meta(user: CrudAuth, route_prefix: &str) -> ApiResponse<Vec<QueryMeta>> {
     let is_admin = user.is_admin();
     let items = registered_entities()
         .into_iter()
@@ -154,7 +228,7 @@ fn handle_auto_meta(user: CrudAuth, route_prefix: &str) -> Json<Vec<QueryMeta>> 
             meta
         })
         .collect();
-    Json(items)
+    ApiResponse::ok(items)
 }
 
 #[cfg(feature = "openapi")]
@@ -163,7 +237,7 @@ fn handle_auto_meta(user: CrudAuth, route_prefix: &str) -> Json<Vec<QueryMeta>> 
     path = "/_meta",
     tag = "_meta",
     responses(
-        (status = 200, description = "聚合实体查询元信息列表", body = [QueryMeta])
+        (status = 200, description = "聚合实体查询元信息列表", body = ApiResponse<Vec<QueryMeta>>)
     )
 )]
 #[allow(dead_code)]
@@ -178,9 +252,21 @@ fn auto_meta_openapi_stub() {}
 )]
 struct AutoMetaApiDoc;
 
-/// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档，动态拼接运行期 `route_prefix` 并附加 `bearer_auth` 安全方案。
+/// 自动合并全部自注册实体的 `utoipa::openapi::OpenApi` 文档（含 `health`、`auth`、`_meta`、CRUD 及扩展片段），
+/// 动态拼接运行期 `route_prefix` 并附加 `bearer_auth` 安全方案。
 #[cfg(feature = "openapi")]
 pub fn auto_openapi(route_prefix: &str) -> utoipa::openapi::OpenApi {
+    auto_openapi_with_options(route_prefix, "/auth", Vec::new())
+}
+
+/// 完整版 OpenAPI 自动汇聚：按运行期配置精确合并 `health`、`auth`（若 `auth_route` 非空）、`_meta`、
+/// 全部自注册 CRUD、全部 `OpenApiRegistration` 以及业务显式传入的 `extra_docs`。
+#[cfg(feature = "openapi")]
+pub fn auto_openapi_with_options(
+    route_prefix: &str,
+    auth_route: &str,
+    extra_docs: Vec<utoipa::openapi::OpenApi>,
+) -> utoipa::openapi::OpenApi {
     use utoipa::Modify;
     use utoipa::openapi::{InfoBuilder, OpenApiBuilder};
 
@@ -193,20 +279,33 @@ pub fn auto_openapi(route_prefix: &str) -> utoipa::openapi::OpenApi {
         )
         .build();
 
-    doc.merge(<AutoMetaApiDoc as utoipa::OpenApi>::openapi());
-
+    // 1. 业务前缀下的聚合 _meta 与全部自注册 CRUD 实体
+    let mut prefixed = <AutoMetaApiDoc as utoipa::OpenApi>::openapi();
     for reg in registered_entities() {
         if let Some(f) = reg.openapi_fn {
-            doc.merge(f());
+            prefixed.merge(f());
         }
     }
+    doc.merge(crate::openapi::prefix_paths(prefixed, route_prefix));
 
-    let p = route_prefix.trim().trim_matches('/');
-    if !p.is_empty() {
-        let old_paths = std::mem::take(&mut doc.paths.paths);
-        for (path, item) in old_paths {
-            doc.paths.paths.insert(join_route(p, &path), item);
-        }
+    // 2. 内置认证路由（按实际 route_prefix + auth_route 拼接；仅启用 `auth` feature 时存在）
+    #[cfg(feature = "auth")]
+    if !auth_route.trim().is_empty() {
+        let full_auth = join_route(route_prefix, auth_route);
+        doc.merge(crate::openapi::prefix_paths(crate::auth::openapi(), &full_auth));
+    }
+    #[cfg(not(feature = "auth"))]
+    let _ = auth_route;
+
+    // 3. 根路径健康检查探针（/healthz、/readyz）
+    doc.merge(crate::server::health_openapi());
+
+    // 4. 自注册的自定义 OpenAPI 片段与显式传入的扩展文档（如 system::openapi / storage::openapi）
+    for reg in inventory::iter::<OpenApiRegistration>() {
+        doc.merge((reg.openapi_fn)());
+    }
+    for extra in extra_docs {
+        doc.merge(extra);
     }
 
     crate::openapi::BearerSecurityAddon.modify(&mut doc);
@@ -224,4 +323,38 @@ where
     S: Clone + Send + Sync + 'static,
 {
     crate::openapi::swagger_router(docs_path, openapi_json_path, auto_openapi(route_prefix))
+}
+
+#[cfg(all(test, feature = "openapi"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_openapi_includes_health_auth_meta_and_extra_modules() {
+        let mut extras = Vec::new();
+        #[cfg(feature = "system")]
+        extras.push(crate::system::openapi("/api/sys"));
+        #[cfg(feature = "storage")]
+        extras.push(crate::storage::openapi("/api/files"));
+
+        let doc = auto_openapi_with_options("/api", "/auth", extras);
+        let paths = &doc.paths.paths;
+        assert!(paths.contains_key("/healthz"));
+        assert!(paths.contains_key("/readyz"));
+        assert!(paths.contains_key("/api/_meta"));
+        assert!(paths.contains_key("/api/auth/login"));
+        assert!(paths.contains_key("/api/auth/me"));
+        assert!(paths.contains_key("/api/auth/users"));
+        #[cfg(feature = "system")]
+        {
+            assert!(paths.contains_key("/api/sys/dict/types"));
+            assert!(paths.contains_key("/api/sys/menus/my"));
+            assert!(paths.contains_key("/api/sys/audit-logs"));
+        }
+        #[cfg(feature = "storage")]
+        {
+            assert!(paths.contains_key("/api/files/upload"));
+            assert!(paths.contains_key("/api/files/{id}/download"));
+        }
+    }
 }

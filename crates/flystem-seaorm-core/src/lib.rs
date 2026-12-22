@@ -2,12 +2,14 @@
 //! （与 `flystem-seaorm-macros` 配对——proc-macro crate 不能导出普通 item）。
 
 pub mod config;
+pub mod permission;
 #[cfg(feature = "crud")]
 pub mod crud;
 #[cfg(feature = "crud")]
 pub mod query;
 
 pub use config::DatabaseConfig;
+pub use permission::{ForwardedPrincipal, matches_permission};
 
 #[cfg(all(feature = "user-id-i64", feature = "user-id-string"))]
 compile_error!("features `user-id-i64` and `user-id-string` are mutually exclusive");
@@ -145,8 +147,13 @@ pub trait Enabled {
     fn is_enabled(&self) -> bool;
 }
 
-/// 人类可读显示名能力（对应 `display_name: String` 列）。
+/// 人类可读显示名能力（对应 `display_name: String` 或 `name` / `title` 等列）。
 pub trait DisplayName {
+    /// 可选：显式声明 `display_name()` 对应的数据库列名（如 `Some("name")` / `Some("title")`）。
+    /// 提供后（或由 `flystem-codegen` 从 `&self.<field>` 自动推导），`included` 关联摘要与
+    /// `find_summaries_by_ids` 将下推窄列 `SELECT id, <col>[, <extra_cols>]` 投影，避免拉取无关字段。
+    const DISPLAY_NAME_COLUMN: Option<&'static str> = None;
+
     fn display_name(&self) -> &str;
 }
 

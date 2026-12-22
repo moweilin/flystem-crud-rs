@@ -82,6 +82,7 @@ pub async fn list_for_user<C: ConnectionTrait>(
         total: paged.total,
         page: paged.page,
         page_size: paged.page_size,
+        included: Default::default(),
     })
 }
 

@@ -80,7 +80,7 @@ impl FfiAuthContext {
             || self.username.as_deref().is_some_and(|s| !s.trim().is_empty())
     }
 
-    /// 判断当前用户是否具备指定权限码（支持 `*` 及 `<prefix>:*` 前缀通配）。
+    /// 判断当前用户是否具备指定权限码（统一委托 `flystem_seaorm_core::permission`，支持 `*` / `<prefix>:*` / 中间段通配）。
     pub fn has_permission(&self, perm: &str) -> bool {
         if !self.auth_required {
             return true;
@@ -88,15 +88,26 @@ impl FfiAuthContext {
         if !self.is_authenticated() {
             return false;
         }
-        if self.is_admin || self.roles.iter().any(|r| r == "admin") {
-            return true;
+        flystem_seaorm_core::permission::has_permission(
+            self.is_admin,
+            &self.roles,
+            &self.permissions,
+            perm,
+        )
+    }
+
+    /// 转换为 `flystem_seaorm_core::ForwardedPrincipal` 注入 Axum `Request::extensions()`，
+    /// 使 `flystem-axum` 的 `#[require_permission]` / `CrudAuth` / `CurrentUser` 在模式 2 下无缝复用同一套校验。
+    pub fn to_forwarded_principal(&self) -> flystem_seaorm_core::ForwardedPrincipal {
+        flystem_seaorm_core::ForwardedPrincipal {
+            auth_required: self.auth_required,
+            user_id: self.user_id.as_ref().map(ToString::to_string),
+            username: self.username.clone(),
+            tenant_id: self.tenant_id.as_ref().map(ToString::to_string),
+            is_admin: self.is_admin,
+            roles: self.roles.clone(),
+            permissions: self.permissions.clone(),
         }
-        self.permissions.iter().any(|p| {
-            p == "*"
-                || p == perm
-                || p.strip_suffix(":*")
-                    .is_some_and(|prefix| perm.starts_with(prefix) && perm[prefix.len()..].starts_with(':'))
-        })
     }
 
     /// 断言当前用户具备指定权限码，否则返回 `CrudError::Unauthorized` 或 `CrudError::Forbidden`。

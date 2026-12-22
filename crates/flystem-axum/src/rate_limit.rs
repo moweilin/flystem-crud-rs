@@ -8,7 +8,8 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+
+use crate::ApiError;
 
 /// 按客户端 IP 计数的滑动窗口限流器。
 #[derive(Clone)]
@@ -84,13 +85,11 @@ pub async fn rate_limit_middleware(
     }
     let key = client_key(&req);
     if let Err(retry_after) = limiter.check(&key) {
-        let mut resp = (
+        let mut resp = ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({
-                "error": format!("请求过于频繁，请在 {retry_after} 秒后重试")
-            })),
+            format!("请求过于频繁，请在 {retry_after} 秒后重试"),
         )
-            .into_response();
+        .into_response();
         if let Ok(hv) = HeaderValue::from_str(&retry_after.to_string()) {
             resp.headers_mut().insert(header::RETRY_AFTER, hv);
         }

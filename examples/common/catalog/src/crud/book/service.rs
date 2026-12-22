@@ -9,6 +9,7 @@ use ::sea_orm::ConnectionTrait;
 #[derive(Debug, Clone, ::serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(::utoipa::ToSchema))]
 pub struct CreateDto {
+    pub category_id: Option<Uuid>,
     pub title: String,
     pub author: String,
     pub price: Option<f64>,
@@ -17,6 +18,7 @@ pub struct CreateDto {
 #[derive(Debug, Clone, Default, ::serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(::utoipa::ToSchema))]
 pub struct UpdateDto {
+    pub category_id: Option<Option<Uuid>>,
     pub title: Option<String>,
     pub author: Option<String>,
     pub price: Option<f64>,
@@ -111,6 +113,7 @@ pub async fn create_with_hooks<C: ConnectionTrait, H: Hooks>(
     hooks.before_create(&mut dto, actor_id.clone())?;
     let mut active = <entity::ActiveModel as Default>::default();
     active.id = ::sea_orm::ActiveValue::Set(::uuid::Uuid::now_v7());
+    active.category_id = ::sea_orm::ActiveValue::Set(dto.category_id);
     active.title = ::sea_orm::ActiveValue::Set(dto.title);
     active.author = ::sea_orm::ActiveValue::Set(dto.author);
     if let Some(v) = dto.price {
@@ -148,6 +151,9 @@ pub async fn update_with_hooks<C: ConnectionTrait, H: Hooks>(
     let model = get(db, id).await?;
     let cur_ver = model.version;
     let mut active: entity::ActiveModel = model.into();
+    if let Some(v) = dto.category_id {
+        active.category_id = ::sea_orm::ActiveValue::Set(v);
+    }
     if let Some(v) = dto.title {
         active.title = ::sea_orm::ActiveValue::Set(v);
     }

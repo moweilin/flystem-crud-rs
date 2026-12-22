@@ -18,7 +18,10 @@ pub struct DatabaseConfig {
     pub min_connections: u32,
     /// 建立连接超时秒数（默认 10s）
     pub connect_timeout_secs: u64,
-    /// 是否输出 SQLx 语句日志（默认 false）
+    /// 是否输出 SeaORM 执行 SQL 日志（含内联参数值，经 `sea_orm::driver` / `sea_orm::database::transaction` 输出；
+    /// 默认在 debug / `cargo run` 下为 `true`，`--release` 下为 `false`；可由 `config.toml` 或 `DB_SQL_LOGGING` 覆盖）
+    pub sql_logging: bool,
+    /// 是否输出底层 SQLx 语句日志（默认 `false`；仅在需要 SQLx 原始耗时/行数日志时开启）
     pub sqlx_logging: bool,
 }
 
@@ -30,13 +33,14 @@ impl Default for DatabaseConfig {
             max_connections: 16,
             min_connections: 1,
             connect_timeout_secs: 10,
+            sql_logging: cfg!(debug_assertions),
             sqlx_logging: false,
         }
     }
 }
 
 impl DatabaseConfig {
-    /// 应用环境变量覆盖：`DATABASE_URL`、`DB_PATH`、`DB_MAX_CONNECTIONS`、`DB_MIN_CONNECTIONS`、`DB_SQLX_LOGGING`。
+    /// 应用环境变量覆盖：`DATABASE_URL`、`DB_PATH`、`DB_MAX_CONNECTIONS`、`DB_MIN_CONNECTIONS`、`DB_SQL_LOGGING`、`DB_SQLX_LOGGING`。
     pub fn apply_env_overrides(&mut self) {
         if let Ok(v) = std::env::var("DATABASE_URL") {
             if !v.trim().is_empty() {
@@ -59,6 +63,9 @@ impl DatabaseConfig {
             .and_then(|s| s.parse().ok())
         {
             self.min_connections = v;
+        }
+        if let Ok(v) = std::env::var("DB_SQL_LOGGING") {
+            self.sql_logging = matches!(v.as_str(), "1" | "true" | "TRUE");
         }
         if let Ok(v) = std::env::var("DB_SQLX_LOGGING") {
             self.sqlx_logging = matches!(v.as_str(), "1" | "true" | "TRUE");

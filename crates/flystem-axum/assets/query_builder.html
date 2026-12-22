@@ -1,0 +1,1783 @@
+<style>
+  .flystem-qb-inline-btn {
+    margin: 0 12px 0 0 !important;
+    padding: 4px 11px;
+    border-radius: 6px;
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.12), rgba(59, 130, 246, 0.06));
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .flystem-qb-inline-btn:hover {
+    border-color: #2563eb;
+    background: rgba(59, 130, 246, 0.18);
+  }
+
+  #flystem-qb-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(4px);
+    z-index: 10050;
+    display: none;
+    justify-content: flex-end;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
+  }
+  #flystem-qb-backdrop.open { display: flex; }
+  #flystem-qb-drawer {
+    width: min(680px, 95vw);
+    height: 100vh;
+    background: #0f172a;
+    color: #f8fafc;
+    border-left: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: -16px 0 48px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .fqb-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(30, 41, 59, 0.65);
+  }
+  .fqb-header h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .fqb-close {
+    border: none;
+    background: rgba(148, 163, 184, 0.16);
+    color: #e2e8f0;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+  }
+  .fqb-close:hover { background: rgba(148, 163, 184, 0.3); }
+  .fqb-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .fqb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .fqb-label { font-size: 12px; color: #94a3b8; font-weight: 600; }
+  .fqb-select, .fqb-input {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    outline: none;
+  }
+  .fqb-select:focus, .fqb-input:focus { border-color: #3b82f6; }
+  .fqb-invalid {
+    border-color: #ef4444 !important;
+    background: rgba(239, 68, 68, 0.14) !important;
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45);
+  }
+  .fqb-entity-badge {
+    flex: 1;
+    min-width: 140px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .fqb-op-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.4);
+    color: #bfdbfe;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .fqb-section {
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .fqb-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .fqb-btn {
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(148, 163, 184, 0.12);
+    color: #e2e8f0;
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .fqb-btn:hover { background: rgba(148, 163, 184, 0.24); }
+  .fqb-btn-primary {
+    border-color: #3b82f6;
+    background: #3b82f6;
+    color: #fff;
+    font-weight: 600;
+  }
+  .fqb-btn-primary:hover { background: #2563eb; }
+  .fqb-btn-danger {
+    border-color: rgba(239, 68, 68, 0.4);
+    background: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+  }
+  .fqb-btn-danger:hover { background: rgba(239, 68, 68, 0.28); }
+  .fqb-group {
+    border-left: 2px solid #3b82f6;
+    background: rgba(15, 23, 42, 0.55);
+    border-radius: 8px;
+    padding: 10px;
+    margin-top: 6px;
+  }
+  .fqb-group.or { border-left-color: #f59e0b; }
+  .fqb-group.not { border-left-color: #ef4444; }
+  .fqb-leaf {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding: 7px 8px;
+    background: rgba(30, 41, 59, 0.72);
+    border-radius: 7px;
+  }
+  .fqb-leaf .fqb-input { flex: 1; min-width: 110px; }
+  .fqb-field-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 150px;
+    max-width: 260px;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    outline: none;
+  }
+  .fqb-field-trigger:hover, .fqb-field-trigger:focus { border-color: #3b82f6; }
+  .fqb-field-trigger-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fqb-field-trigger-caret { color: #94a3b8; font-size: 10px; flex-shrink: 0; }
+
+  #fqb-cascader-popover {
+    position: fixed;
+    z-index: 10060;
+    width: 320px;
+    max-width: calc(100vw - 24px);
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    border-radius: 10px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #fqb-cascader-popover.open { display: flex; }
+  .fqb-cas-crumb {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px 10px 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    background: rgba(30, 41, 59, 0.72);
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .fqb-cas-crumb-btn {
+    border: none;
+    background: transparent;
+    color: #93c5fd;
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .fqb-cas-crumb-btn:hover { background: rgba(59, 130, 246, 0.18); color: #dbeafe; }
+  .fqb-cas-crumb-cur { color: #f8fafc; font-weight: 600; padding: 1px 4px; }
+  .fqb-cas-search-wrap {
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .fqb-cas-search {
+    width: 100%;
+    box-sizing: border-box;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    outline: none;
+  }
+  .fqb-cas-search:focus { border-color: #3b82f6; }
+  .fqb-cas-list {
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .fqb-cas-sec-title {
+    padding: 6px 10px 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0.02em;
+    user-select: none;
+  }
+  .fqb-cas-divider {
+    height: 1px;
+    margin: 4px 10px;
+    background: rgba(148, 163, 184, 0.16);
+  }
+  .fqb-cas-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #e2e8f0;
+    padding: 6px 10px;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  .fqb-cas-item:hover, .fqb-cas-item.active { background: rgba(59, 130, 246, 0.22); color: #fff; }
+  .fqb-cas-item.selected { background: rgba(59, 130, 246, 0.14); color: #bfdbfe; font-weight: 600; }
+  .fqb-cas-item-main {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fqb-cas-item-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .fqb-cas-badge {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+  }
+  .fqb-cas-item.is-rel .fqb-cas-badge {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+  }
+  .fqb-cas-empty {
+    padding: 14px 12px;
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+  }
+
+  .fqb-inc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .fqb-inc-tags:empty { display: none; }
+  .fqb-inc-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    color: #dbeafe;
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .fqb-inc-tag-del {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.8;
+  }
+  .fqb-inc-tag-del:hover { opacity: 1; }
+  .fqb-inc-tree { display: flex; flex-direction: column; gap: 6px; }
+  .fqb-inc-node { display: flex; flex-direction: column; gap: 5px; }
+  .fqb-inc-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fqb-inc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    font-size: 12px;
+    color: #e2e8f0;
+    cursor: pointer;
+    user-select: none;
+  }
+  .fqb-inc-chip input { margin: 0; accent-color: #3b82f6; }
+  .fqb-inc-chip.is-bridge {
+    border-style: dashed;
+    border-color: rgba(96, 165, 250, 0.5);
+    background: rgba(30, 58, 138, 0.22);
+  }
+  .fqb-inc-bridge-badge {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(59, 130, 246, 0.22);
+    color: #93c5fd;
+    font-size: 10px;
+  }
+  .fqb-inc-kind {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    color: #94a3b8;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+  }
+  .fqb-inc-expand {
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(148, 163, 184, 0.1);
+    color: #cbd5e1;
+    border-radius: 6px;
+    padding: 3px 7px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .fqb-inc-expand.has-selected {
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #93c5fd;
+  }
+  .fqb-inc-expand:hover { background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.45); color: #fff; }
+  .fqb-inc-children {
+    margin-left: 18px;
+    padding-left: 10px;
+    border-left: 1px dashed rgba(148, 163, 184, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #flystem-qb-json {
+    width: 100%;
+    min-height: 160px;
+    resize: vertical;
+    background: #020617;
+    color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    box-sizing: border-box;
+    outline: none;
+  }
+  #flystem-qb-json:focus { border-color: #3b82f6; }
+  .fqb-msg { font-size: 12px; color: #fca5a5; margin-top: 6px; min-height: 16px; }
+  .fqb-msg.ok { color: #86efac; }
+  .fqb-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(30, 41, 59, 0.65);
+  }
+</style>
+
+<div id="flystem-qb-backdrop">
+  <aside id="flystem-qb-drawer" role="dialog" aria-label="查询构建器">
+    <div class="fqb-header">
+      <h3>查询条件构建器</h3>
+      <button type="button" class="fqb-close" id="fqb-close-btn" title="关闭">×</button>
+    </div>
+    <div class="fqb-body">
+      <div class="fqb-row">
+        <span class="fqb-label">实体</span>
+        <span id="fqb-entity-badge" class="fqb-entity-badge" title="自动识别当前 Swagger 接口所属实体（不可手动修改）">-</span>
+        <span class="fqb-label">操作</span>
+        <span id="fqb-op-badge" class="fqb-op-badge" title="自动识别当前 Swagger 接口操作（不可手动修改）">POST /page</span>
+        <button type="button" class="fqb-btn" id="fqb-refresh-meta" title="重新拉取全局 _meta">刷新</button>
+      </div>
+
+      <div class="fqb-section">
+        <div class="fqb-sec-head">
+          <span class="fqb-label">过滤条件树 (filter)</span>
+          <button type="button" class="fqb-btn" id="fqb-clear-filter">清空条件</button>
+        </div>
+        <div id="fqb-filter-root"></div>
+      </div>
+
+      <div class="fqb-section" id="fqb-include-section">
+        <div class="fqb-sec-head">
+          <span class="fqb-label">携带关联摘要 (include → included)</span>
+          <button type="button" class="fqb-btn" id="fqb-clear-include" style="display:none;">清空关联</button>
+        </div>
+        <div id="fqb-include-tags" class="fqb-inc-tags"></div>
+        <div id="fqb-include-list" class="fqb-inc-tree"></div>
+      </div>
+
+      <div class="fqb-section">
+        <div class="fqb-sec-head">
+          <span class="fqb-label">排序 (sort)</span>
+          <button type="button" class="fqb-btn" id="fqb-add-sort">+ 添加排序</button>
+        </div>
+        <div id="fqb-sort-list"></div>
+      </div>
+
+      <div class="fqb-section" id="fqb-page-section">
+        <div class="fqb-sec-head">
+          <span class="fqb-label">分页 (page)</span>
+        </div>
+        <div class="fqb-row">
+          <label class="fqb-label">页码 <input id="fqb-page-num" class="fqb-input" type="number" min="1" value="1" style="width:76px;margin-left:4px;" /></label>
+          <label class="fqb-label">每页条数 <input id="fqb-page-size" class="fqb-input" type="number" min="1" max="1000" value="20" style="width:88px;margin-left:4px;" /></label>
+        </div>
+      </div>
+
+      <div class="fqb-section">
+        <div class="fqb-sec-head">
+          <span class="fqb-label">实时 JSON Payload（支持直接编辑反向同步）</span>
+          <button type="button" class="fqb-btn" id="fqb-copy-json">复制 JSON</button>
+        </div>
+        <textarea id="flystem-qb-json" spellcheck="false"></textarea>
+        <div id="fqb-json-msg" class="fqb-msg"></div>
+      </div>
+    </div>
+    <div class="fqb-footer">
+      <button type="button" class="fqb-btn" id="fqb-cancel-btn">关闭</button>
+      <button type="button" class="fqb-btn fqb-btn-primary" id="fqb-apply-btn" style="display:none;">填入 Swagger</button>
+    </div>
+  </aside>
+  <div id="fqb-cascader-popover" role="listbox" aria-label="选择字段">
+    <div id="fqb-cas-crumb" class="fqb-cas-crumb"></div>
+    <div class="fqb-cas-search-wrap">
+      <input id="fqb-cas-search" class="fqb-cas-search" type="text" placeholder="搜索当前层级字段或关联..." autocomplete="off" />
+    </div>
+    <div id="fqb-cas-list" class="fqb-cas-list"></div>
+  </div>
+</div>
+
+<script>
+(function initFlystemQueryBuilder() {
+  const META_URL = "__FLYSTEM_META_URL__";
+  const TOKEN_KEY = "flystem_auth_token";
+  const OP_LABELS = {
+    eq: "eq (等于)",
+    ne: "ne (不等于)",
+    gt: "gt (大于)",
+    gte: "gte (大于等于)",
+    lt: "lt (小于)",
+    lte: "lte (小于等于)",
+    between: "between (区间)",
+    in: "in (在列表中)",
+    not_in: "not_in (不在列表中)",
+    contains: "contains (包含)",
+    starts_with: "starts_with (前缀)",
+    ends_with: "ends_with (后缀)",
+    is_null: "is_null (为空)",
+    is_not_null: "is_not_null (非空)"
+  };
+
+  const backdrop = document.getElementById("flystem-qb-backdrop");
+  const drawerBody = document.querySelector("#flystem-qb-drawer .fqb-body");
+  const entityBadge = document.getElementById("fqb-entity-badge");
+  const opBadge = document.getElementById("fqb-op-badge");
+  const filterRoot = document.getElementById("fqb-filter-root");
+  const includeSec = document.getElementById("fqb-include-section");
+  const clearIncludeBtn = document.getElementById("fqb-clear-include");
+  const includeTagsEl = document.getElementById("fqb-include-tags");
+  const includeListEl = document.getElementById("fqb-include-list");
+  const sortListEl = document.getElementById("fqb-sort-list");
+  const pageSec = document.getElementById("fqb-page-section");
+  const pageNumInput = document.getElementById("fqb-page-num");
+  const pageSizeInput = document.getElementById("fqb-page-size");
+  const jsonTa = document.getElementById("flystem-qb-json");
+  const jsonMsg = document.getElementById("fqb-json-msg");
+  const applyBtn = document.getElementById("fqb-apply-btn");
+  const casPop = document.getElementById("fqb-cascader-popover");
+  const casCrumbEl = document.getElementById("fqb-cas-crumb");
+  const casSearchInput = document.getElementById("fqb-cas-search");
+  const casListEl = document.getElementById("fqb-cas-list");
+
+  const AUDIT_FIELDS = new Set(["created_at", "created_by", "updated_at", "updated_by"]);
+  const MAX_REL_DEPTH = 8;
+
+  let metaList = [];
+  let activeMeta = null;
+  let activeOpblock = null;
+  let activeOp = "page";
+  let activeOpPath = "";
+  let filterState = { kind: "and", children: [] };
+  let includeState = [];
+  let expandedIncludePaths = new Set();
+  let sortState = [];
+  let jsonEditTimer = null;
+
+  const casState = {
+    open: false,
+    leaf: null,
+    triggerEl: null,
+    trail: [],
+    query: "",
+    activeIndex: 0,
+    flatItems: []
+  };
+
+  function hasPaginationOp() {
+    return activeOp === "page" || activeOp === "list";
+  }
+
+  function normRoute(r) {
+    return (r || "").trim().replace(/\/+$/, "");
+  }
+
+  function authHeaders() {
+    const h = {};
+    try {
+      const t = localStorage.getItem(TOKEN_KEY);
+      if (t) h["Authorization"] = "Bearer " + t;
+    } catch (_) {}
+    return h;
+  }
+
+  function metaByDomain(domain) {
+    return metaList.find(m => m && m.domain === domain) || null;
+  }
+
+  function queryableFields(meta) {
+    if (!meta || !Array.isArray(meta.fields)) return [];
+    return meta.fields.filter(f => !f.tenant_field);
+  }
+
+  function fieldByName(meta, name) {
+    return queryableFields(meta).find(f => f.name === name) || null;
+  }
+
+  function resolveFieldMetaByPath(rootMeta, fieldPath) {
+    if (!rootMeta || !fieldPath) return null;
+    if (!fieldPath.includes(".")) {
+      return fieldByName(rootMeta, fieldPath);
+    }
+    const segs = fieldPath.split(".");
+    let cur = rootMeta;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const rels = Array.isArray(cur.relations) ? cur.relations : [];
+      const rel = rels.find(r => r && r.name === segs[i]);
+      if (!rel) return null;
+      const target = metaByDomain(rel.target_domain);
+      if (!target) return null;
+      cur = target;
+    }
+    return fieldByName(cur, segs[segs.length - 1]);
+  }
+
+  function directValidRelations(curMeta, visitedDomains) {
+    if (!curMeta || !Array.isArray(curMeta.relations)) return [];
+    const out = [];
+    for (const rel of curMeta.relations) {
+      if (!rel || !rel.name || !rel.target_domain) continue;
+      const target = metaByDomain(rel.target_domain);
+      if (!target || visitedDomains.has(target.domain)) continue;
+      out.push({ rel, target });
+    }
+    return out;
+  }
+
+  function resolveTrailMeta(rootMeta, trail) {
+    if (!rootMeta) return { meta: null, visited: new Set(), nodes: [] };
+    const visited = new Set([rootMeta.domain]);
+    const nodes = [{ label: rootMeta.display_name || rootMeta.domain, relName: null, meta: rootMeta }];
+    let cur = rootMeta;
+    for (const seg of (trail || [])) {
+      const rels = Array.isArray(cur.relations) ? cur.relations : [];
+      const rel = rels.find(r => r && r.name === seg);
+      if (!rel) break;
+      const target = metaByDomain(rel.target_domain);
+      if (!target || visited.has(target.domain)) break;
+      visited.add(target.domain);
+      nodes.push({
+        label: rel.name + " (" + (target.display_name || target.domain) + ")",
+        relName: rel.name,
+        meta: target
+      });
+      cur = target;
+    }
+    return { meta: cur, visited, nodes };
+  }
+
+  function expandAncestorsForIncludes() {
+    includeState.forEach(p => {
+      if (!p || !p.includes(".")) return;
+      const segs = p.split(".");
+      let acc = "";
+      for (let i = 0; i < segs.length - 1; i++) {
+        acc = acc ? (acc + "." + segs[i]) : segs[i];
+        expandedIncludePaths.add(acc);
+      }
+    });
+  }
+
+  function isValidIncludePath(rootMeta, relPath) {
+    if (!rootMeta || !relPath) return false;
+    const segs = relPath.split(".");
+    let cur = rootMeta;
+    for (const seg of segs) {
+      const rels = Array.isArray(cur.relations) ? cur.relations : [];
+      const rel = rels.find(r => r && r.name === seg);
+      if (!rel) return false;
+      const target = metaByDomain(rel.target_domain);
+      if (!target) return false;
+      cur = target;
+    }
+    return true;
+  }
+
+  function setMsg(text, ok) {
+    jsonMsg.textContent = text || "";
+    jsonMsg.className = "fqb-msg" + (ok ? " ok" : "");
+  }
+
+  function fieldKind(f) {
+    return (f && (f.type || f.field_type)) || "string";
+  }
+
+  function coerceValue(raw, fieldType) {
+    const s = String(raw ?? "").trim();
+    if (fieldType === "bool" || fieldType === "boolean") {
+      return s === "true" || s === "1";
+    }
+    if (fieldType === "int" || fieldType === "integer") {
+      const n = parseInt(s, 10);
+      return Number.isNaN(n) ? s : n;
+    }
+    if (fieldType === "float" || fieldType === "decimal") {
+      const n = Number(s);
+      return Number.isNaN(n) ? s : n;
+    }
+    if ((fieldType === "date_time_utc" || fieldType === "date_time_naive" || fieldType === "datetime") && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) {
+      return fieldType === "date_time_naive" ? (s + ":00") : (s + ":00Z");
+    }
+    return s;
+  }
+
+  function nodeToJson(node) {
+    if (!node) return null;
+    if (node.kind === "leaf") {
+      if (!node.field || !node.op) return null;
+      const f = resolveFieldMetaByPath(activeMeta, node.field);
+      const ft = fieldKind(f);
+      if (node.op === "is_null" || node.op === "is_not_null") {
+        return { field: node.field, op: node.op, args: [] };
+      }
+      if (node.op === "between") {
+        return {
+          field: node.field,
+          op: "between",
+          args: [coerceValue(node.val1, ft), coerceValue(node.val2, ft)]
+        };
+      }
+      if (node.op === "in" || node.op === "not_in") {
+        const parts = String(node.val1 ?? "")
+          .split(/[\n,]+/)
+          .map(x => x.trim())
+          .filter(Boolean)
+          .map(x => coerceValue(x, ft));
+        return { field: node.field, op: node.op, args: parts };
+      }
+      return { field: node.field, op: node.op, args: [coerceValue(node.val1, ft)] };
+    }
+    const kids = (node.children || []).map(nodeToJson).filter(Boolean);
+    if (!kids.length) return null;
+    if (node.kind === "not") {
+      return { not: kids.length === 1 ? kids[0] : { and: kids } };
+    }
+    if (node.kind === "or") return { or: kids };
+    return { and: kids };
+  }
+
+  function buildPayload() {
+    const out = {};
+    const filter = nodeToJson(filterState);
+    if (filter) out.filter = filter;
+    const sorts = sortState
+      .filter(s => s.field)
+      .map(s => ({ field: s.field, dir: s.dir === "desc" ? "desc" : "asc" }));
+    if (sorts.length) out.sort = sorts;
+    if (hasPaginationOp()) {
+      const p = Math.max(1, parseInt(pageNumInput.value, 10) || 1);
+      const ps = Math.max(1, parseInt(pageSizeInput.value, 10) || 20);
+      out.page = { page: p, page_size: ps };
+      const incs = includeState.filter(Boolean);
+      if (incs.length) out.include = incs;
+    }
+    return out;
+  }
+
+  function countInvalidItems() {
+    const fields = queryableFields(activeMeta);
+    if (!fields.length) return 0;
+    let invalid = 0;
+    const validNames = new Set(fields.map(f => f.name));
+    sortState.forEach(s => {
+      if (s && s.field && !validNames.has(s.field)) invalid++;
+    });
+    const walk = node => {
+      if (!node) return;
+      if (node.kind === "leaf") {
+        const f = resolveFieldMetaByPath(activeMeta, node.field);
+        if (!f) {
+          invalid++;
+        } else if (Array.isArray(f.operators) && f.operators.length && !f.operators.includes(node.op)) {
+          invalid++;
+        }
+        return;
+      }
+      (node.children || []).forEach(walk);
+    };
+    walk(filterState);
+    if (hasPaginationOp()) {
+      if ((parseInt(pageNumInput.value, 10) || 0) < 1) invalid++;
+      if ((parseInt(pageSizeInput.value, 10) || 0) < 1) invalid++;
+      includeState.forEach(p => {
+        if (p && !isValidIncludePath(activeMeta, p)) invalid++;
+      });
+    }
+    return invalid;
+  }
+
+  function updateValidationSummary() {
+    const pVal = parseInt(pageNumInput.value, 10);
+    const psVal = parseInt(pageSizeInput.value, 10);
+    pageNumInput.classList.toggle("fqb-invalid", hasPaginationOp() && !(pVal >= 1));
+    pageSizeInput.classList.toggle("fqb-invalid", hasPaginationOp() && !(psVal >= 1));
+    const n = countInvalidItems();
+    if (n > 0) {
+      setMsg("检测到 " + n + " 处与当前实体 _meta 不匹配的配置（已标红），请修改或删除", false);
+    } else {
+      setMsg("", false);
+    }
+  }
+
+  function syncJsonFromState() {
+    jsonTa.classList.remove("fqb-invalid");
+    jsonTa.value = JSON.stringify(buildPayload(), null, 2);
+    updateValidationSummary();
+  }
+
+  function jsonNodeToState(obj) {
+    if (!obj || typeof obj !== "object") return null;
+    if (Array.isArray(obj.and)) {
+      return { kind: "and", children: obj.and.map(jsonNodeToState).filter(Boolean) };
+    }
+    if (Array.isArray(obj.or)) {
+      return { kind: "or", children: obj.or.map(jsonNodeToState).filter(Boolean) };
+    }
+    if (obj.not && typeof obj.not === "object") {
+      const inner = jsonNodeToState(obj.not);
+      return { kind: "not", children: inner ? [inner] : [] };
+    }
+    if (typeof obj.field === "string" && typeof obj.op === "string") {
+      const args = Array.isArray(obj.args) ? obj.args : [];
+      if (obj.op === "between") {
+        return {
+          kind: "leaf",
+          field: obj.field,
+          op: obj.op,
+          val1: args[0] ?? "",
+          val2: args[1] ?? ""
+        };
+      }
+      if (obj.op === "in" || obj.op === "not_in") {
+        return { kind: "leaf", field: obj.field, op: obj.op, val1: args.join(", "), val2: "" };
+      }
+      return { kind: "leaf", field: obj.field, op: obj.op, val1: args[0] ?? "", val2: "" };
+    }
+    return null;
+  }
+
+  function loadPayloadIntoState(rawJson) {
+    const trimmed = (rawJson || "").trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== "object") return false;
+      jsonTa.classList.remove("fqb-invalid");
+      if (parsed.filter) {
+        const st = jsonNodeToState(parsed.filter);
+        if (st) {
+          filterState = st.kind === "leaf" ? { kind: "and", children: [st] } : st;
+        }
+      } else {
+        filterState = { kind: "and", children: [] };
+      }
+      sortState = Array.isArray(parsed.sort)
+        ? parsed.sort
+            .filter(s => s && typeof s.field === "string")
+            .map(s => ({ field: s.field, dir: s.dir === "desc" ? "desc" : "asc" }))
+        : [];
+      includeState = Array.isArray(parsed.include)
+        ? parsed.include.filter(x => typeof x === "string" && x.trim()).map(x => x.trim())
+        : [];
+      expandAncestorsForIncludes();
+      if (parsed.page && typeof parsed.page === "object") {
+        const p = parsed.page.page ?? parsed.page.currentPage ?? parsed.page.current_page ?? 1;
+        const ps = parsed.page.page_size ?? parsed.page.pageSize ?? 20;
+        pageNumInput.value = String(p);
+        pageSizeInput.value = String(ps);
+      }
+      renderAll(false);
+      updateValidationSummary();
+      return true;
+    } catch (err) {
+      jsonTa.classList.add("fqb-invalid");
+      setMsg("JSON 解析失败：" + err.message, false);
+      return false;
+    }
+  }
+
+  function defaultLeaf() {
+    const fields = queryableFields(activeMeta);
+    const first = fields[0];
+    const op = first && first.operators && first.operators.length ? first.operators[0] : "eq";
+    const ft = fieldKind(first);
+    const val1 = (ft === "bool" || ft === "boolean") ? "true" : "";
+    return { kind: "leaf", field: first ? first.name : "", op, val1, val2: "" };
+  }
+
+  function createValueInput(fieldType, value, onChange, placeholder) {
+    if (fieldType === "bool" || fieldType === "boolean") {
+      const sel = document.createElement("select");
+      sel.className = "fqb-select";
+      ["true", "false"].forEach(v => {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = v;
+        if (String(value) === v) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", () => onChange(sel.value));
+      return sel;
+    }
+    const inp = document.createElement("input");
+    inp.className = "fqb-input";
+    if (fieldType === "int" || fieldType === "integer" || fieldType === "float" || fieldType === "decimal") {
+      inp.type = "number";
+      inp.step = (fieldType === "int" || fieldType === "integer") ? "1" : "any";
+    } else if (fieldType === "date") {
+      inp.type = "date";
+    } else if (fieldType === "time") {
+      inp.type = "time";
+    } else if (fieldType === "date_time_utc" || fieldType === "date_time_naive" || fieldType === "datetime") {
+      inp.type = "datetime-local";
+    } else {
+      inp.type = "text";
+    }
+    inp.placeholder = placeholder || "值";
+    inp.value = String(value ?? "");
+    inp.addEventListener("input", () => onChange(inp.value));
+    return inp;
+  }
+
+  function renderGroup(node, parentChildren, idxInParent) {
+    const box = document.createElement("div");
+    box.className = "fqb-group " + node.kind;
+
+    const head = document.createElement("div");
+    head.className = "fqb-row";
+
+    const kindSel = document.createElement("select");
+    kindSel.className = "fqb-select";
+    [
+      ["and", "AND（全部满足）"],
+      ["or", "OR（任一满足）"],
+      ["not", "NOT（取反）"]
+    ].forEach(([val, txt]) => {
+      const o = document.createElement("option");
+      o.value = val;
+      o.textContent = txt;
+      if (node.kind === val) o.selected = true;
+      kindSel.appendChild(o);
+    });
+    kindSel.addEventListener("change", () => {
+      node.kind = kindSel.value;
+      renderAll(true);
+    });
+    head.appendChild(kindSel);
+
+    const addLeafBtn = document.createElement("button");
+    addLeafBtn.type = "button";
+    addLeafBtn.className = "fqb-btn";
+    addLeafBtn.textContent = "+ 条件";
+    addLeafBtn.addEventListener("click", () => {
+      node.children.push(defaultLeaf());
+      renderAll(true);
+    });
+    head.appendChild(addLeafBtn);
+
+    const addGrpBtn = document.createElement("button");
+    addGrpBtn.type = "button";
+    addGrpBtn.className = "fqb-btn";
+    addGrpBtn.textContent = "+ 子组";
+    addGrpBtn.addEventListener("click", () => {
+      node.children.push({ kind: "or", children: [defaultLeaf()] });
+      renderAll(true);
+    });
+    head.appendChild(addGrpBtn);
+
+    if (parentChildren) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "fqb-btn fqb-btn-danger";
+      delBtn.textContent = "删除组";
+      delBtn.addEventListener("click", () => {
+        parentChildren.splice(idxInParent, 1);
+        renderAll(true);
+      });
+      head.appendChild(delBtn);
+    }
+
+    box.appendChild(head);
+
+    (node.children || []).forEach((child, idx) => {
+      if (child.kind === "leaf") {
+        box.appendChild(renderLeaf(child, node.children, idx));
+      } else {
+        box.appendChild(renderGroup(child, node.children, idx));
+      }
+    });
+
+    return box;
+  }
+
+  function closeCascader() {
+    casState.open = false;
+    casState.leaf = null;
+    casState.triggerEl = null;
+    casState.flatItems = [];
+    casPop.classList.remove("open");
+  }
+
+  function positionCascader(triggerEl) {
+    if (!triggerEl) return;
+    const rect = triggerEl.getBoundingClientRect();
+    const popW = 320;
+    const popH = 380;
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    let left = rect.left;
+    if (left + popW > vw - 12) left = Math.max(12, vw - popW - 12);
+    let top = rect.bottom + 4;
+    if (top + popH > vh - 12 && rect.top > popH) {
+      top = Math.max(12, rect.top - popH - 4);
+    }
+    casPop.style.left = left + "px";
+    casPop.style.top = top + "px";
+  }
+
+  function selectCascaderField(fieldPath) {
+    const leaf = casState.leaf;
+    if (!leaf) return;
+    leaf.field = fieldPath;
+    const f = resolveFieldMetaByPath(activeMeta, leaf.field);
+    if (f && f.operators && f.operators.length && !f.operators.includes(leaf.op)) {
+      leaf.op = f.operators[0];
+    }
+    const fk = fieldKind(f);
+    if ((fk === "bool" || fk === "boolean") && leaf.val1 !== "true" && leaf.val1 !== "false") {
+      leaf.val1 = "true";
+    }
+    closeCascader();
+    renderAll(true);
+  }
+
+  function renderCascader() {
+    if (!casState.open || !activeMeta) return;
+    const { meta, visited, nodes } = resolveTrailMeta(activeMeta, casState.trail);
+    if (!meta) return;
+
+    casCrumbEl.innerHTML = "";
+    nodes.forEach((n, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement("span");
+        sep.textContent = "›";
+        casCrumbEl.appendChild(sep);
+      }
+      if (idx < nodes.length - 1) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fqb-cas-crumb-btn";
+        btn.textContent = n.label;
+        btn.addEventListener("click", () => {
+          casState.trail = casState.trail.slice(0, idx);
+          casState.query = "";
+          casSearchInput.value = "";
+          casState.activeIndex = 0;
+          renderCascader();
+          casSearchInput.focus();
+        });
+        casCrumbEl.appendChild(btn);
+      } else {
+        const cur = document.createElement("span");
+        cur.className = "fqb-cas-crumb-cur";
+        cur.textContent = n.label;
+        casCrumbEl.appendChild(cur);
+      }
+    });
+
+    const q = (casState.query || "").trim().toLowerCase();
+    const prefix = casState.trail.length ? (casState.trail.join(".") + ".") : "";
+    const allFields = queryableFields(meta);
+    const matchesField = f => {
+      if (!q) return true;
+      const ft = fieldKind(f).toLowerCase();
+      return f.name.toLowerCase().includes(q) || ft.includes(q);
+    };
+    const bizFields = allFields.filter(f => !AUDIT_FIELDS.has(f.name) && matchesField(f));
+    const auditFields = allFields.filter(f => AUDIT_FIELDS.has(f.name) && matchesField(f));
+
+    const canDrill = casState.trail.length < MAX_REL_DEPTH;
+    const relEntries = canDrill
+      ? directValidRelations(meta, visited).filter(({ rel, target }) => {
+          if (!q) return true;
+          const dn = (target.display_name || "").toLowerCase();
+          return rel.name.toLowerCase().includes(q)
+            || (rel.target_domain || "").toLowerCase().includes(q)
+            || dn.includes(q);
+        })
+      : [];
+
+    casListEl.innerHTML = "";
+    casState.flatItems = [];
+
+    const appendItem = (itemObj, el) => {
+      const idx = casState.flatItems.length;
+      casState.flatItems.push({ ...itemObj, el });
+      el.dataset.idx = String(idx);
+      el.addEventListener("mouseenter", () => {
+        casState.activeIndex = idx;
+        updateCascaderHighlight(false);
+      });
+      casListEl.appendChild(el);
+    };
+
+    if (bizFields.length || auditFields.length) {
+      const title = document.createElement("div");
+      title.className = "fqb-cas-sec-title";
+      title.textContent = "当前实体字段（" + (meta.display_name || meta.domain) + "）";
+      casListEl.appendChild(title);
+
+      const renderFieldRow = f => {
+        const fullPath = prefix + f.name;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fqb-cas-item" + (casState.leaf && casState.leaf.field === fullPath ? " selected" : "");
+        const main = document.createElement("span");
+        main.className = "fqb-cas-item-main";
+        main.textContent = f.name;
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "fqb-cas-item-meta";
+        const badge = document.createElement("span");
+        badge.className = "fqb-cas-badge";
+        badge.textContent = fieldKind(f);
+        metaSpan.appendChild(badge);
+        btn.appendChild(main);
+        btn.appendChild(metaSpan);
+        btn.addEventListener("click", () => selectCascaderField(fullPath));
+        appendItem({ kind: "field", path: fullPath }, btn);
+      };
+
+      bizFields.forEach(renderFieldRow);
+      if (bizFields.length && auditFields.length) {
+        const div = document.createElement("div");
+        div.className = "fqb-cas-divider";
+        casListEl.appendChild(div);
+      }
+      auditFields.forEach(renderFieldRow);
+    }
+
+    if (relEntries.length) {
+      const title = document.createElement("div");
+      title.className = "fqb-cas-sec-title";
+      title.textContent = "关联实体（点击进入下一级 →）";
+      casListEl.appendChild(title);
+
+      relEntries.forEach(({ rel, target }) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fqb-cas-item is-rel";
+        const main = document.createElement("span");
+        main.className = "fqb-cas-item-main";
+        main.textContent = rel.name + " (" + (target.display_name || target.domain) + ")";
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "fqb-cas-item-meta";
+        const badge = document.createElement("span");
+        badge.className = "fqb-cas-badge";
+        badge.textContent = rel.kind || "rel";
+        const arrow = document.createElement("span");
+        arrow.textContent = "→";
+        metaSpan.appendChild(badge);
+        metaSpan.appendChild(arrow);
+        btn.appendChild(main);
+        btn.appendChild(metaSpan);
+        btn.addEventListener("click", () => {
+          casState.trail = casState.trail.concat([rel.name]);
+          casState.query = "";
+          casSearchInput.value = "";
+          casState.activeIndex = 0;
+          renderCascader();
+          casSearchInput.focus();
+        });
+        appendItem({ kind: "rel", relName: rel.name }, btn);
+      });
+    }
+
+    if (!casState.flatItems.length) {
+      const empty = document.createElement("div");
+      empty.className = "fqb-cas-empty";
+      empty.textContent = q ? ("当前层级无匹配「" + q + "」的字段或关联") : "当前实体无可用字段";
+      casListEl.appendChild(empty);
+    } else {
+      if (casState.activeIndex >= casState.flatItems.length) {
+        casState.activeIndex = 0;
+      }
+      updateCascaderHighlight(false);
+    }
+  }
+
+  function updateCascaderHighlight(scrollIntoView) {
+    casState.flatItems.forEach((it, idx) => {
+      const on = idx === casState.activeIndex;
+      it.el.classList.toggle("active", on);
+      if (on && scrollIntoView) {
+        it.el.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }
+
+  function openCascader(leaf, triggerEl) {
+    if (casState.open && casState.leaf === leaf) {
+      closeCascader();
+      return;
+    }
+    casState.open = true;
+    casState.leaf = leaf;
+    casState.triggerEl = triggerEl;
+    casState.query = "";
+    casSearchInput.value = "";
+    casState.trail = [];
+    if (leaf.field && leaf.field.includes(".") && resolveFieldMetaByPath(activeMeta, leaf.field)) {
+      const segs = leaf.field.split(".");
+      casState.trail = segs.slice(0, -1);
+    }
+    casState.activeIndex = 0;
+    casPop.classList.add("open");
+    positionCascader(triggerEl);
+    renderCascader();
+    const selIdx = casState.flatItems.findIndex(it => it.kind === "field" && it.path === leaf.field);
+    if (selIdx >= 0) {
+      casState.activeIndex = selIdx;
+      updateCascaderHighlight(true);
+    }
+    casSearchInput.focus();
+  }
+
+  function renderLeaf(leaf, siblings, idx) {
+    const row = document.createElement("div");
+    row.className = "fqb-leaf";
+
+    const curField = resolveFieldMetaByPath(activeMeta, leaf.field);
+    const fBtn = document.createElement("button");
+    fBtn.type = "button";
+    fBtn.className = "fqb-field-trigger";
+    const fText = document.createElement("span");
+    fText.className = "fqb-field-trigger-text";
+    if (leaf.field) {
+      fText.textContent = curField
+        ? (leaf.field + " (" + fieldKind(curField) + ")")
+        : (leaf.field + " (无效字段)");
+      if (!curField) {
+        fBtn.classList.add("fqb-invalid");
+        fBtn.title = "字段 `" + leaf.field + "` 不在当前实体及关联实体的 _meta 可查询字段中";
+      } else {
+        fBtn.title = leaf.field + " (" + fieldKind(curField) + ")";
+      }
+    } else {
+      fText.textContent = "选择字段...";
+    }
+    const fCaret = document.createElement("span");
+    fCaret.className = "fqb-field-trigger-caret";
+    fCaret.textContent = "▾";
+    fBtn.appendChild(fText);
+    fBtn.appendChild(fCaret);
+    fBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      openCascader(leaf, fBtn);
+    });
+    row.appendChild(fBtn);
+
+    const ops = curField && curField.operators && curField.operators.length
+      ? curField.operators
+      : Object.keys(OP_LABELS);
+    const opSel = document.createElement("select");
+    opSel.className = "fqb-select";
+    ops.forEach(op => {
+      const o = document.createElement("option");
+      o.value = op;
+      o.textContent = OP_LABELS[op] || op;
+      if (op === leaf.op) o.selected = true;
+      opSel.appendChild(o);
+    });
+    if (leaf.op && !ops.includes(leaf.op)) {
+      const o = document.createElement("option");
+      o.value = leaf.op;
+      o.textContent = leaf.op + " (不支持)";
+      o.selected = true;
+      opSel.appendChild(o);
+      opSel.classList.add("fqb-invalid");
+      opSel.title = "当前字段不支持操作符 `" + leaf.op + "`";
+    }
+    opSel.addEventListener("change", () => {
+      leaf.op = opSel.value;
+      renderAll(true);
+    });
+    row.appendChild(opSel);
+
+    const ft = fieldKind(curField);
+    if (leaf.op === "between") {
+      row.appendChild(createValueInput(ft, leaf.val1, v => { leaf.val1 = v; syncJsonFromState(); }, "起始值"));
+      row.appendChild(createValueInput(ft, leaf.val2, v => { leaf.val2 = v; syncJsonFromState(); }, "结束值"));
+    } else if (leaf.op === "in" || leaf.op === "not_in") {
+      const inp = document.createElement("input");
+      inp.className = "fqb-input";
+      inp.placeholder = "多个值用逗号分隔，如 a, b, c";
+      inp.value = String(leaf.val1 ?? "");
+      inp.addEventListener("input", () => { leaf.val1 = inp.value; syncJsonFromState(); });
+      row.appendChild(inp);
+    } else if (leaf.op !== "is_null" && leaf.op !== "is_not_null") {
+      row.appendChild(createValueInput(ft, leaf.val1, v => { leaf.val1 = v; syncJsonFromState(); }, "值"));
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "fqb-btn fqb-btn-danger";
+    delBtn.textContent = "×";
+    delBtn.title = "删除条件";
+    delBtn.addEventListener("click", () => {
+      siblings.splice(idx, 1);
+      renderAll(true);
+    });
+    row.appendChild(delBtn);
+
+    return row;
+  }
+
+  function renderSort() {
+    sortListEl.innerHTML = "";
+    const fields = queryableFields(activeMeta);
+    sortState.forEach((s, idx) => {
+      const row = document.createElement("div");
+      row.className = "fqb-leaf";
+      const fSel = document.createElement("select");
+      fSel.className = "fqb-select";
+      fields.forEach(f => {
+        const o = document.createElement("option");
+        o.value = f.name;
+        o.textContent = f.name;
+        if (f.name === s.field) o.selected = true;
+        fSel.appendChild(o);
+      });
+      if (s.field && !fields.some(f => f.name === s.field)) {
+        const o = document.createElement("option");
+        o.value = s.field;
+        o.textContent = s.field + " (无效字段)";
+        o.selected = true;
+        fSel.appendChild(o);
+        fSel.classList.add("fqb-invalid");
+        fSel.title = "排序字段 `" + s.field + "` 不在当前实体 _meta 可查询字段中";
+      }
+      fSel.addEventListener("change", () => { s.field = fSel.value; renderAll(true); });
+      row.appendChild(fSel);
+
+      const dirSel = document.createElement("select");
+      dirSel.className = "fqb-select";
+      [["asc", "ASC（升序）"], ["desc", "DESC（降序）"]].forEach(([v, t]) => {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = t;
+        if (s.dir === v) o.selected = true;
+        dirSel.appendChild(o);
+      });
+      dirSel.addEventListener("change", () => { s.dir = dirSel.value; syncJsonFromState(); });
+      row.appendChild(dirSel);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "fqb-btn fqb-btn-danger";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        sortState.splice(idx, 1);
+        renderAll(true);
+      });
+      row.appendChild(delBtn);
+      sortListEl.appendChild(row);
+    });
+  }
+
+  function renderIncludes() {
+    includeTagsEl.innerHTML = "";
+    includeListEl.innerHTML = "";
+    if (!activeMeta) {
+      includeSec.style.display = "none";
+      return;
+    }
+    const rootVisited = new Set([activeMeta.domain]);
+    const topRels = directValidRelations(activeMeta, rootVisited);
+    const showSec = hasPaginationOp() && (topRels.length > 0 || includeState.length > 0);
+    includeSec.style.display = showSec ? "block" : "none";
+    if (!showSec) return;
+    if (clearIncludeBtn) {
+      clearIncludeBtn.style.display = includeState.length > 0 ? "inline-block" : "none";
+    }
+
+    includeState.forEach(p => {
+      const valid = isValidIncludePath(activeMeta, p);
+      const tag = document.createElement("span");
+      tag.className = "fqb-inc-tag" + (valid ? "" : " fqb-invalid");
+      if (!valid) tag.title = "当前实体不存在关联路径 `" + p + "`";
+      tag.appendChild(document.createTextNode(valid ? p : (p + " (无效)")));
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "fqb-inc-tag-del";
+      del.textContent = "×";
+      del.title = "移除 " + p;
+      del.addEventListener("click", () => {
+        includeState = includeState.filter(x => x !== p);
+        renderIncludes();
+        syncJsonFromState();
+      });
+      tag.appendChild(del);
+      includeTagsEl.appendChild(tag);
+    });
+
+    const renderLevel = (container, curMeta, prefixPath, visited, depth) => {
+      const rels = directValidRelations(curMeta, visited);
+      rels.forEach(({ rel, target }) => {
+        const relPath = prefixPath ? (prefixPath + "." + rel.name) : rel.name;
+        const nextVisited = new Set(visited);
+        nextVisited.add(target.domain);
+        const childRels = depth < MAX_REL_DEPTH ? directValidRelations(target, nextVisited) : [];
+        const isExpanded = expandedIncludePaths.has(relPath);
+        const isChecked = includeState.includes(relPath);
+        const descPrefix = relPath + ".";
+        const selectedDescCount = includeState.filter(p => p.startsWith(descPrefix)).length;
+        const isBridge = !isChecked && selectedDescCount > 0;
+
+        const nodeEl = document.createElement("div");
+        nodeEl.className = "fqb-inc-node";
+
+        const rowEl = document.createElement("div");
+        rowEl.className = "fqb-inc-row";
+
+        const chip = document.createElement("label");
+        chip.className = "fqb-inc-chip" + (isBridge ? " is-bridge" : "");
+        if (isBridge) {
+          chip.title = "已勾选下级关联，后端将自动加载 `" + relPath + "` 作为桥接摘要";
+        }
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = isChecked;
+        cb.addEventListener("change", () => {
+          if (cb.checked) {
+            if (!includeState.includes(relPath)) includeState.push(relPath);
+          } else {
+            includeState = includeState.filter(x => x !== relPath);
+          }
+          renderIncludes();
+          syncJsonFromState();
+        });
+        chip.appendChild(cb);
+        chip.appendChild(document.createTextNode(rel.name + " (" + (target.display_name || target.domain) + ")"));
+        if (rel.kind) {
+          const kindBadge = document.createElement("span");
+          kindBadge.className = "fqb-inc-kind";
+          kindBadge.textContent = rel.kind;
+          chip.appendChild(kindBadge);
+        }
+        if (isBridge) {
+          const brBadge = document.createElement("span");
+          brBadge.className = "fqb-inc-bridge-badge";
+          brBadge.textContent = "桥接";
+          chip.appendChild(brBadge);
+        }
+        rowEl.appendChild(chip);
+
+        if (childRels.length > 0) {
+          const expBtn = document.createElement("button");
+          expBtn.type = "button";
+          expBtn.className = "fqb-inc-expand" + (selectedDescCount > 0 ? " has-selected" : "");
+          expBtn.textContent = isExpanded
+            ? "▾ 收起下级"
+            : ("▸ 展开下级 (" + childRels.length + ")" + (selectedDescCount > 0 ? (" · 已选 " + selectedDescCount) : ""));
+          expBtn.addEventListener("click", () => {
+            if (expandedIncludePaths.has(relPath)) {
+              expandedIncludePaths.delete(relPath);
+            } else {
+              expandedIncludePaths.add(relPath);
+            }
+            renderIncludes();
+          });
+          rowEl.appendChild(expBtn);
+        }
+
+        nodeEl.appendChild(rowEl);
+
+        if (isExpanded && childRels.length > 0) {
+          const kidsEl = document.createElement("div");
+          kidsEl.className = "fqb-inc-children";
+          renderLevel(kidsEl, target, relPath, nextVisited, depth + 1);
+          nodeEl.appendChild(kidsEl);
+        }
+
+        container.appendChild(nodeEl);
+      });
+    };
+
+    renderLevel(includeListEl, activeMeta, "", rootVisited, 1);
+  }
+
+  function renderAll(updateJson) {
+    pageSec.style.display = hasPaginationOp() ? "block" : "none";
+    opBadge.textContent = "POST /" + activeOp;
+    opBadge.title = activeOpPath
+      ? ("当前接口: POST " + activeOpPath + "（自动识别，不可手动修改）")
+      : "自动识别当前接口操作（不可手动修改）";
+    filterRoot.innerHTML = "";
+    filterRoot.appendChild(renderGroup(filterState, null, 0));
+    renderIncludes();
+    renderSort();
+    if (updateJson) syncJsonFromState();
+  }
+
+  function selectEntityByRoute(preferredRoute) {
+    if (!metaList.length) {
+      activeMeta = null;
+      entityBadge.textContent = "暂无可用实体（请先登录）";
+      return;
+    }
+    let idx = 0;
+    if (preferredRoute) {
+      const target = normRoute(preferredRoute);
+      const found = metaList.findIndex(m => normRoute(m.route) === target);
+      if (found >= 0) idx = found;
+    }
+    activeMeta = metaList[idx] || null;
+    entityBadge.textContent = activeMeta
+      ? ((activeMeta.display_name || activeMeta.domain) + " (" + (activeMeta.route || activeMeta.domain) + ")")
+      : "-";
+  }
+
+  async function loadMeta(preferredRoute) {
+    try {
+      const res = await fetch(META_URL, { credentials: "same-origin", headers: authHeaders() });
+      if (!res.ok) {
+        metaList = [];
+        selectEntityByRoute(null);
+        return;
+      }
+      const raw = await res.json();
+      const data = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
+      metaList = data;
+      selectEntityByRoute(preferredRoute || (activeMeta ? activeMeta.route : null));
+      renderAll(true);
+    } catch (_) {}
+  }
+
+  async function openDrawer(opts) {
+    closeCascader();
+    expandedIncludePaths.clear();
+    activeOpblock = (opts && opts.opblock) || null;
+    activeOp = (opts && opts.op) || "page";
+    activeOpPath = (opts && opts.opPath) || "";
+    applyBtn.style.display = activeOpblock ? "inline-block" : "none";
+    const preferredRoute = (opts && opts.baseRoute) || null;
+    if (!metaList.length) {
+      await loadMeta(preferredRoute);
+    } else if (preferredRoute) {
+      selectEntityByRoute(preferredRoute);
+    }
+    if (opts && opts.existingJson && opts.existingJson.trim()) {
+      if (!loadPayloadIntoState(opts.existingJson)) {
+        renderAll(true);
+      } else {
+        syncJsonFromState();
+      }
+    } else {
+      renderAll(true);
+    }
+    backdrop.classList.add("open");
+  }
+
+  function closeDrawer() {
+    closeCascader();
+    backdrop.classList.remove("open");
+  }
+
+  casSearchInput.addEventListener("input", () => {
+    casState.query = casSearchInput.value;
+    casState.activeIndex = 0;
+    renderCascader();
+  });
+
+  casSearchInput.addEventListener("keydown", e => {
+    if (!casState.open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeCascader();
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (casState.flatItems.length) {
+        casState.activeIndex = (casState.activeIndex + 1) % casState.flatItems.length;
+        updateCascaderHighlight(true);
+      }
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (casState.flatItems.length) {
+        casState.activeIndex = (casState.activeIndex - 1 + casState.flatItems.length) % casState.flatItems.length;
+        updateCascaderHighlight(true);
+      }
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const it = casState.flatItems[casState.activeIndex];
+      if (!it) return;
+      if (it.kind === "field") {
+        selectCascaderField(it.path);
+      } else if (it.kind === "rel") {
+        casState.trail = casState.trail.concat([it.relName]);
+        casState.query = "";
+        casSearchInput.value = "";
+        casState.activeIndex = 0;
+        renderCascader();
+      }
+      return;
+    }
+    if (e.key === "Backspace" && !casSearchInput.value && casState.trail.length > 0) {
+      e.preventDefault();
+      casState.trail = casState.trail.slice(0, -1);
+      casState.activeIndex = 0;
+      renderCascader();
+    }
+  });
+
+  casPop.addEventListener("click", e => e.stopPropagation());
+  document.addEventListener("click", e => {
+    if (casState.open && !casPop.contains(e.target) && e.target !== casState.triggerEl) {
+      closeCascader();
+    }
+  });
+  if (drawerBody) {
+    drawerBody.addEventListener("scroll", () => { if (casState.open) closeCascader(); });
+  }
+  window.addEventListener("resize", () => { if (casState.open) closeCascader(); });
+
+  function fillSwaggerTextarea(opblock, text) {
+    const write = () => {
+      const ta = opblock.querySelector(".body-param__text");
+      if (!ta) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+      setter.call(ta, text);
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      ta.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    if (write()) {
+      closeDrawer();
+      return;
+    }
+    const tryBtn = opblock.querySelector(".try-out__btn");
+    if (tryBtn) {
+      tryBtn.click();
+      setTimeout(() => {
+        if (write()) closeDrawer();
+      }, 80);
+    }
+  }
+
+  document.getElementById("fqb-close-btn").addEventListener("click", closeDrawer);
+  document.getElementById("fqb-cancel-btn").addEventListener("click", closeDrawer);
+  backdrop.addEventListener("click", e => { if (e.target === backdrop) closeDrawer(); });
+  document.getElementById("fqb-refresh-meta").addEventListener("click", () => loadMeta(activeMeta ? activeMeta.route : null));
+  document.getElementById("fqb-clear-filter").addEventListener("click", () => {
+    filterState = { kind: "and", children: [] };
+    renderAll(true);
+  });
+  if (clearIncludeBtn) {
+    clearIncludeBtn.addEventListener("click", () => {
+      includeState = [];
+      renderIncludes();
+      syncJsonFromState();
+    });
+  }
+  document.getElementById("fqb-add-sort").addEventListener("click", () => {
+    const fields = queryableFields(activeMeta);
+    sortState.push({ field: fields[0] ? fields[0].name : "", dir: "desc" });
+    renderAll(true);
+  });
+  pageNumInput.addEventListener("input", syncJsonFromState);
+  pageSizeInput.addEventListener("input", syncJsonFromState);
+  jsonTa.addEventListener("input", () => {
+    if (jsonEditTimer) clearTimeout(jsonEditTimer);
+    jsonEditTimer = setTimeout(() => { loadPayloadIntoState(jsonTa.value); }, 250);
+  });
+  document.getElementById("fqb-copy-json").addEventListener("click", () => {
+    navigator.clipboard?.writeText(jsonTa.value)
+      .then(() => setMsg("已复制到剪贴板", true))
+      .catch(() => setMsg("复制失败，请手动选中复制", false));
+  });
+  applyBtn.addEventListener("click", () => {
+    if (activeOpblock) fillSwaggerTextarea(activeOpblock, jsonTa.value);
+  });
+
+  // 安全挂载 /page|/list|/count|/exists 接口行内按钮：仅在 Try it out 且 Content-Type 为 application/json 时显示在 Content-Type 左侧
+  let qbObs = null;
+  let qbScheduled = false;
+  const swaggerRoot = document.getElementById("swagger-ui");
+
+  function decorateQueryTriggers() {
+    if (!swaggerRoot) return;
+    if (qbObs) qbObs.disconnect();
+    try {
+      swaggerRoot.querySelectorAll(".opblock.is-open").forEach(block => {
+        const methodEl = block.querySelector(".opblock-summary-method");
+        const pathEl = block.querySelector(".opblock-summary-path");
+        if (!methodEl || !pathEl) return;
+        const method = (methodEl.textContent || "").trim().toUpperCase();
+        if (method !== "POST") return;
+        const path = (pathEl.getAttribute("data-path") || pathEl.textContent || "").trim();
+        const m = path.match(/^(.*)\/(page|list|count|exists)$/);
+        if (!m) return;
+
+        const reqSec = block.querySelector(".opblock-section-request-body");
+        if (!reqSec) return;
+        const header = reqSec.querySelector(".opblock-section-header");
+        if (!header) return;
+
+        const existingBtn = header.querySelector(".flystem-qb-inline-btn");
+        const isTryItOut = !!reqSec.querySelector(".body-param__text");
+        const ctSelect = header.querySelector("select.content-type, .content-type-wrapper select");
+        if (ctSelect && !ctSelect.dataset.fqbBound) {
+          ctSelect.dataset.fqbBound = "1";
+          ctSelect.addEventListener("change", scheduleDecorate);
+        }
+        const ctValue = ctSelect ? (ctSelect.value || "").toLowerCase() : "";
+        const isJson = ctSelect ? ctValue.includes("application/json") : false;
+
+        if (!isTryItOut || !isJson) {
+          if (existingBtn) existingBtn.remove();
+          return;
+        }
+        if (existingBtn) return;
+
+        const baseRoute = m[1];
+        const opName = m[2];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "flystem-qb-inline-btn";
+        btn.textContent = "✦ 条件构建";
+        btn.title = "基于全局 _meta 可视化构建查询条件";
+        btn.addEventListener("click", () => {
+          const ta = reqSec.querySelector(".body-param__text");
+          openDrawer({
+            opblock: block,
+            baseRoute,
+            op: opName,
+            opPath: path,
+            existingJson: ta ? ta.value : ""
+          });
+        });
+
+        const ctAnchor = header.querySelector(".content-type-wrapper") || ctSelect;
+        if (ctAnchor && ctAnchor.parentNode) {
+          ctAnchor.parentNode.insertBefore(btn, ctAnchor);
+        } else {
+          header.appendChild(btn);
+        }
+      });
+    } finally {
+      if (qbObs && swaggerRoot) {
+        qbObs.observe(swaggerRoot, { childList: true, subtree: true });
+      }
+    }
+  }
+
+  function scheduleDecorate() {
+    if (qbScheduled) return;
+    qbScheduled = true;
+    requestAnimationFrame(() => {
+      qbScheduled = false;
+      decorateQueryTriggers();
+    });
+  }
+
+  if (swaggerRoot && typeof MutationObserver !== "undefined") {
+    qbObs = new MutationObserver(scheduleDecorate);
+    qbObs.observe(swaggerRoot, { childList: true, subtree: true });
+  }
+  window.__flystemRefreshQueryMeta = loadMeta;
+  loadMeta();
+  scheduleDecorate();
+})();
+</script>

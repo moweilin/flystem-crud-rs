@@ -166,9 +166,11 @@ fn build_axum_request(req: HttpFfiRequest) -> Result<Request<Body>, CrudError> {
     let mut axum_req = builder
         .body(Body::from(body_bytes))
         .map_err(|e| CrudError::bad_request(format!("构造 Axum Request 失败: {e}")))?;
+    let auth = req.auth.unwrap_or_default();
     axum_req
         .extensions_mut()
-        .insert(req.auth.unwrap_or_default());
+        .insert(auth.to_forwarded_principal());
+    axum_req.extensions_mut().insert(auth);
     Ok(axum_req)
 }
 

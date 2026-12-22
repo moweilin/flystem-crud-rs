@@ -8,20 +8,20 @@
 //! - [`idempotency`]：基于 `Idempotency-Key` 的防重复提交中间件（进行中 409 拦截 + 已完成响应重放）。
 //! - [`auth`] / [`storage`] / [`system`] / [`spa`]：开箱即用领域路由与静态托管。
 
+extern crate self as flystem_axum;
+
 pub mod config;
 pub mod error;
 pub mod idempotency;
 pub mod pagination;
 pub mod rate_limit;
+pub mod response;
 pub mod server;
 
 #[cfg(feature = "auth")]
 pub mod app;
 
-#[cfg(feature = "auth")]
 pub mod auth;
-
-#[cfg(feature = "auth")]
 pub mod registry;
 
 #[cfg(feature = "static-files")]
@@ -38,14 +38,36 @@ pub mod openapi;
 
 #[cfg(feature = "auth")]
 pub use app::FlystemApp;
+pub use flystem_seaorm_macros::{flystem_module_name, require_permission};
 pub use config::ServerConfig;
 pub use error::ApiError;
 pub use idempotency::{idempotency_middleware, IdempotencyStore};
 pub use pagination::{PageQuery, PageResponse};
 pub use rate_limit::{rate_limit_middleware, RateLimiter};
+pub use response::{ApiResponse, EmptyData, EmptyResponse};
 pub use server::{
     build_cors_layer, health_router, request_id_middleware, serve_with_graceful_shutdown,
 };
+
+/// 批量手动注册权限码到全站权限目录（`inventory`），适用于纯前端/菜单/按钮级权限（无需绑定后端 handler）。
+///
+/// 用法：
+/// ```ignore
+/// flystem_axum::register_permissions! {
+///     "dashboard:overview:view" => ("dashboard", "查看运行总览看板"),
+///     "report:sales:export_ui"  => ("report", "导出销售报表按钮"),
+/// }
+/// ```
+#[macro_export]
+macro_rules! register_permissions {
+    ( $( $code:expr => ( $group:expr, $desc:expr ) ),* $(,)? ) => {
+        $(
+            $crate::registry::inventory::submit! {
+                $crate::registry::PermissionRegistration::new($code, $group, $desc)
+            }
+        )*
+    };
+}
 
 /// 挂载由 `flystem-codegen-build` 在 `OUT_DIR` 中生成的 CRUD 入口模块，无需单独维护 `src/crud.rs`。
 ///

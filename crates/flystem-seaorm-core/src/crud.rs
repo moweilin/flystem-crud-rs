@@ -86,6 +86,10 @@ impl PageSpec {
     }
 }
 
+/// JSON:API 风格的关联实体摘要侧表字典：`Map<target_domain, Map<id, SummaryObject>>`。
+pub type IncludedMap =
+    std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>;
+
 /// 通用分页查询结果。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -94,6 +98,19 @@ pub struct PagedList<T> {
     pub total: u64,
     pub page: u64,
     pub page_size: u64,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    pub included: IncludedMap,
+}
+
+/// `POST .../list` 条件列表查询响应（携带可选关联摘要侧表 `included`，与 [`PagedList`] 风格一致）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ListResponse<T> {
+    pub items: Vec<T>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    pub included: IncludedMap,
 }
 
 /// 对任意 SeaORM `Select<E>` 执行总数统计与分页拉取。
@@ -117,6 +134,7 @@ where
         total,
         page,
         page_size,
+        included: IncludedMap::new(),
     })
 }
 

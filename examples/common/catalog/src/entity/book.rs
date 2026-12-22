@@ -12,6 +12,9 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
+    /// 所属分类 ID（关联 `demo_categories.id`，可空以兼容未传分类的演示请求）
+    #[sea_orm(indexed)]
+    pub category_id: Option<Uuid>,
     pub title: String,
     pub author: String,
     #[sea_orm(default_value = 0.0)]
@@ -20,6 +23,14 @@ pub struct Model {
     pub enabled: bool,
     #[sea_orm(default_value = 0)]
     pub deleted_at: i64,
+    #[sea_orm(belongs_to, from = "category_id", to = "id")]
+    pub category: HasOne<super::category::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}
+
+impl flystem_seaorm_core::DisplayName for Model {
+    fn display_name(&self) -> &str {
+        &self.title
+    }
+}

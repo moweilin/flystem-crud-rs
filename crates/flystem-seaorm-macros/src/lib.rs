@@ -672,3 +672,412 @@ pub fn table_prefix(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn flystem_ffi(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
+
+enum PermExpr {
+    Single(String),
+    Any(Vec<String>),
+    All(Vec<String>),
+}
+
+struct RequirePermissionArgs {
+    expr: PermExpr,
+    group: Option<String>,
+    desc: Option<String>,
+}
+
+impl Parse for RequirePermissionArgs {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let mut expr: Option<PermExpr> = None;
+        let mut group: Option<String> = None;
+        let mut desc: Option<String> = None;
+
+        while !input.is_empty() {
+            if input.peek(LitStr) {
+                if expr.is_some() {
+                    return Err(input.error("重复指定权限表达式"));
+                }
+                let lit: LitStr = input.parse()?;
+                let val = lit.value().trim().to_string();
+                if val.is_empty() {
+                    return Err(syn::Error::new(lit.span(), "权限码不能为空"));
+                }
+                expr = Some(PermExpr::Single(val));
+            } else {
+                let ident: Ident = input.parse()?;
+                let name = ident.to_string();
+                match name.as_str() {
+                    "any" | "all" => {
+                        if expr.is_some() {
+                            return Err(syn::Error::new(ident.span(), "重复指定权限表达式"));
+                        }
+                        let content;
+                        syn::parenthesized!(content in input);
+                        let lits: Punctuated<LitStr, Token![,]> =
+                            content.parse_terminated(|p| p.parse::<LitStr>(), Token![,])?;
+                        let codes: Vec<String> = lits
+                            .into_iter()
+                            .map(|l| l.value().trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        if codes.is_empty() {
+                            return Err(syn::Error::new(
+                                ident.span(),
+                                format!("{name}(...) 至少需要一个非空权限码"),
+                            ));
+                        }
+                        expr = Some(if name == "any" {
+                            PermExpr::Any(codes)
+                        } else {
+                            PermExpr::All(codes)
+                        });
+                    }
+                    "group" => {
+                        input.parse::<Token![=]>()?;
+                        let lit: LitStr = input.parse()?;
+                        group = Some(lit.value().trim().to_string());
+                    }
+                    "desc" | "description" => {
+                        input.parse::<Token![=]>()?;
+                        let lit: LitStr = input.parse()?;
+                        desc = Some(lit.value().trim().to_string());
+                    }
+                    other => {
+                        return Err(syn::Error::new(
+                            ident.span(),
+                            format!(
+                                "不支持的参数 `{other}`（支持权限字符串、any(...)、all(...)、group = \"...\"、desc = \"...\"）"
+                            ),
+                        ));
+                    }
+                }
+            }
+
+            if input.peek(Token![,]) {
+                input.parse::<Token![,]>()?;
+            } else {
+                break;
+            }
+        }
+
+        let Some(expr) = expr else {
+            return Err(input.error(
+                "require_permission 需要指定权限码，如 #[require_permission(\"trade:order:approve\")]",
+            ));
+        };
+
+        Ok(Self { expr, group, desc })
+    }
+}
+
+fn type_last_ident(ty: &syn::Type) -> Option<String> {
+    if let syn::Type::Path(tp) = ty {
+        tp.path.segments.last().map(|s| s.ident.to_string())
+    } else {
+        None
+    }
+}
+
+fn append_perm_to_utoipa_attr(attr: &mut syn::Attribute, perm_note: &str) {
+    let is_utoipa_path = {
+        let segs: Vec<String> = attr
+            .path()
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect();
+        segs.as_slice() == ["utoipa", "path"] || segs.as_slice() == ["path"]
+    };
+    if !is_utoipa_path {
+        return;
+    }
+    let syn::Meta::List(ref mut list) = attr.meta else {
+        return;
+    };
+    let parsed = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(list.tokens.clone());
+    let Ok(mut metas) = parsed else {
+        return;
+    };
+    let mut updated = false;
+    for meta in &mut metas {
+        if let Meta::NameValue(nv) = meta {
+            if nv.path.is_ident("description") {
+                if let Expr::Lit(ExprLit {
+                    lit: Lit::Str(ref mut s),
+                    ..
+                }) = nv.value
+                {
+                    let combined = if s.value().trim().is_empty() {
+                        perm_note.to_string()
+                    } else {
+                        format!("{}\n\n{perm_note}", s.value())
+                    };
+                    *s = LitStr::new(&combined, s.span());
+                    updated = true;
+                }
+            }
+        }
+    }
+    if !updated {
+        let lit = LitStr::new(perm_note, proc_macro2::Span::call_site());
+        let extra: Meta = syn::parse_quote!(description = #lit);
+        metas.push(extra);
+    }
+    list.tokens = quote! { #metas };
+}
+
+fn parse_toml_section_string(raw: &str, target_section: Option<&str>, key: &str) -> Option<String> {
+    let mut in_section = target_section.is_none();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            let sec = trimmed[1..trimmed.len() - 1].trim();
+            in_section = target_section.is_some_and(|t| t == sec);
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim() == key {
+                let val = v.split('#').next().unwrap_or("").trim();
+                if let Some(unquoted) = val
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .or_else(|| val.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+                {
+                    let cleaned = unquoted.trim();
+                    if !cleaned.is_empty() {
+                        return Some(cleaned.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 解析当前编译期 crate 的模块名（无需 `flystem-codegen` 也能工作）：
+/// 1. `flystem-crud.toml` 中的 `module`（若存在）
+/// 2. `Cargo.toml` 中 `[package.metadata.flystem]` 的 `module`
+/// 3. 回退到 `CARGO_PKG_NAME`（即 `Cargo.toml` 的 `[package].name`）
+fn resolve_crate_module_name() -> Option<String> {
+    if let Ok(dir) = std::env::var("CARGO_MANIFEST_DIR") {
+        let root = std::path::Path::new(&dir);
+        let crud_toml = root.join("flystem-crud.toml");
+        if let Ok(raw) = std::fs::read_to_string(&crud_toml) {
+            if let Some(m) = parse_toml_section_string(&raw, None, "module") {
+                return Some(m);
+            }
+        }
+        let cargo_toml = root.join("Cargo.toml");
+        if let Ok(raw) = std::fs::read_to_string(&cargo_toml) {
+            if let Some(m) = parse_toml_section_string(&raw, Some("package.metadata.flystem"), "module")
+            {
+                return Some(m);
+            }
+        }
+    }
+    std::env::var("CARGO_PKG_NAME")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn qualify_permission_code(raw: &str, module_name: Option<&str>) -> String {
+    let code = raw.trim();
+    if code == "*" || code.matches(':').count() >= 2 {
+        return code.to_string();
+    }
+    if let Some(m) = module_name.map(str::trim).filter(|s| !s.is_empty()) {
+        return format!("{m}:{code}");
+    }
+    code.to_string()
+}
+
+/// 编译期展开为当前 crate 的模块名字符串字面量（读取 `[package.metadata.flystem].module`，默认回退 `package.name`）。
+#[proc_macro]
+pub fn flystem_module_name(_input: TokenStream) -> TokenStream {
+    let name = resolve_crate_module_name().unwrap_or_default();
+    quote! { #name }.into()
+}
+
+/// 声明式 Axum 接口权限校验与权限目录自注册属性宏（由 `flystem-axum` 重导出）。
+///
+/// 支持写法（统一 3 段式 `<module>:<resource>:<action>`；写 2 段如 `"order:approve"` 时自动补齐当前 crate 模块名）：
+/// - `#[flystem_axum::require_permission("trade:order:approve")]`
+/// - `#[flystem_axum::require_permission("order:approve", desc = "审批订单")]`（自动补齐为 `<module>:order:approve`）
+/// - `#[flystem_axum::require_permission(any("trade:order:approve", "trade:order:admin"))]`
+/// - `#[flystem_axum::require_permission(all("trade:order:read", "finance:audit:read"))]`
+///
+/// 若 handler 未显式声明 `CrudAuth` / `CurrentUser` 参数，宏会在参数首位自动注入 `CrudAuth`；
+/// 同时自动通过 `inventory::submit!` 将权限码注册到全站权限目录（`GET /api/auth/permissions`）。
+#[proc_macro_attribute]
+pub fn require_permission(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let args = parse_macro_input!(attr as RequirePermissionArgs);
+    let mut func = parse_macro_input!(item as syn::ItemFn);
+    let crate_module = resolve_crate_module_name();
+
+    // 1. 检测已有认证提取器参数，否则首位自动注入 CrudAuth
+    enum AuthBinding {
+        GuardIdent(Ident),
+        CurrentUserInner(Ident),
+    }
+
+    let mut binding: Option<AuthBinding> = None;
+    for input in &func.sig.inputs {
+        let syn::FnArg::Typed(pt) = input else {
+            continue;
+        };
+        let Some(ty_name) = type_last_ident(&pt.ty) else {
+            continue;
+        };
+        if ty_name == "CrudAuth" || ty_name == "CurrentUser" {
+            match &*pt.pat {
+                syn::Pat::Ident(pi) => {
+                    binding = Some(AuthBinding::GuardIdent(pi.ident.clone()));
+                    break;
+                }
+                syn::Pat::TupleStruct(ts) if ty_name == "CurrentUser" => {
+                    if let Some(syn::Pat::Ident(pi)) = ts.elems.first() {
+                        binding = Some(AuthBinding::CurrentUserInner(pi.ident.clone()));
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let binding = match binding {
+        Some(b) => b,
+        None => {
+            let ident = format_ident!("__flystem_perm_auth");
+            let injected: syn::FnArg =
+                syn::parse_quote!(#ident: ::flystem_axum::auth::CrudAuth);
+            func.sig.inputs.insert(0, injected);
+            AuthBinding::GuardIdent(ident)
+        }
+    };
+
+    // 2. 生成权限校验语句与 Swagger 说明文案（2 段式自动补齐 <module>:）
+    let (check_stmt, all_codes, perm_note): (proc_macro2::TokenStream, Vec<String>, String) =
+        match &args.expr {
+            PermExpr::Single(raw_code) => {
+                let code = qualify_permission_code(raw_code, crate_module.as_deref());
+                let stmt = match &binding {
+                    AuthBinding::GuardIdent(id) => {
+                        quote! { #id.require_permission(#code)?; }
+                    }
+                    AuthBinding::CurrentUserInner(id) => {
+                        let msg = format!("缺少权限 `{code}`");
+                        quote! {
+                            if !#id.has_permission(#code) {
+                                return Err(::flystem_axum::ApiError::forbidden(#msg));
+                            }
+                        }
+                    }
+                };
+                let note = format!("所需权限: `{code}`");
+                (stmt, vec![code], note)
+            }
+            PermExpr::Any(raw_codes) => {
+                let codes: Vec<String> = raw_codes
+                    .iter()
+                    .map(|c| qualify_permission_code(c, crate_module.as_deref()))
+                    .collect();
+                let stmt = match &binding {
+                    AuthBinding::GuardIdent(id) => {
+                        quote! { #id.require_any_permission(&[#(#codes),*])?; }
+                    }
+                    AuthBinding::CurrentUserInner(id) => {
+                        let joined = codes.join(" | ");
+                        let msg = format!("缺少任一所需权限 `{joined}`");
+                        quote! {
+                            if !#id.has_any_permission(&[#(#codes),*]) {
+                                return Err(::flystem_axum::ApiError::forbidden(#msg));
+                            }
+                        }
+                    }
+                };
+                let note = format!(
+                    "所需权限（任一）: {}",
+                    codes
+                        .iter()
+                        .map(|c| format!("`{c}`"))
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                );
+                (stmt, codes, note)
+            }
+            PermExpr::All(raw_codes) => {
+                let codes: Vec<String> = raw_codes
+                    .iter()
+                    .map(|c| qualify_permission_code(c, crate_module.as_deref()))
+                    .collect();
+                let stmt = match &binding {
+                    AuthBinding::GuardIdent(id) => {
+                        quote! { #id.require_all_permissions(&[#(#codes),*])?; }
+                    }
+                    AuthBinding::CurrentUserInner(id) => {
+                        let joined = codes.join(" & ");
+                        let msg = format!("缺少全部所需权限 `{joined}`");
+                        quote! {
+                            if !#id.has_all_permissions(&[#(#codes),*]) {
+                                return Err(::flystem_axum::ApiError::forbidden(#msg));
+                            }
+                        }
+                    }
+                };
+                let note = format!(
+                    "所需权限（全部）: {}",
+                    codes
+                        .iter()
+                        .map(|c| format!("`{c}`"))
+                        .collect::<Vec<_>>()
+                        .join(" + ")
+                );
+                (stmt, codes, note)
+            }
+        };
+
+    // 3. 若紧随 #[utoipa::path(...)]，自动附加所需权限说明
+    for attr in &mut func.attrs {
+        append_perm_to_utoipa_attr(attr, &perm_note);
+    }
+
+    // 4. 注入校验语句到函数体首位
+    let orig_stmts = &func.block.stmts;
+    func.block = syn::parse_quote!({
+        #check_stmt
+        #(#orig_stmts)*
+    });
+
+    // 5. 编译期通过 inventory 注册到全站权限目录
+    let desc_lit = args.desc.as_deref().unwrap_or("");
+    let registrations = all_codes.iter().map(|code| {
+        let group = args
+            .group
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                code.split(':')
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("default")
+            });
+        quote! {
+            ::flystem_axum::registry::inventory::submit! {
+                ::flystem_axum::registry::PermissionRegistration::new(#code, #group, #desc_lit)
+            }
+        }
+    });
+
+    quote! {
+        #(#registrations)*
+        #func
+    }
+    .into()
+}

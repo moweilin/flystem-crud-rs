@@ -35,7 +35,7 @@ bytes = "1"
 futures-util = "0.3"
 inventory = "0.3"
 object_store = { version = "0.12", default-features = false }
-sea-orm = { version = "2.0.4", features = ["macros", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync"] }
+sea-orm = { version = "2.0.4", features = ["macros", "runtime-tokio-rustls", "with-chrono", "with-uuid", "with-json", "schema-sync", "debug-print"] }
 sha2 = "0.10"
 toml = "0.8"
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
@@ -58,3 +58,12 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"
+
+[profile.dev]
+# 仅保留行号表用于 panic backtrace，大幅减小 .pdb / .rlib 体积并加快链接
+# 如需在调试器中单步查看局部变量，可临时改为 debug = true
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# 第三方依赖不生成调试信息，大幅减小 target/debug/deps 体积
+debug = false

@@ -17,6 +17,196 @@ pub use policy::{AuthSecurityPolicy, validate_password};
 pub use service::{AuthError, AuthUser, CreateUserInput, LoginResponse};
 pub use entity::{apply_schema, register_schema, sync_schema};
 
+/// 内置零外部依赖静态登录页模板（由 `AuthConfig::login_page_enabled` 控制是否挂载，默认关闭）。
+pub const LOGIN_PAGE_TEMPLATE: &str = include_str!("../assets/login.html");
+
+/// 内置静态登录页渲染参数（支持注入应用名、Logo、自定义 CSS 与跨域重定向白名单）。
+#[derive(Debug, Clone)]
+pub struct LoginPageOptions {
+    pub auth_api_base: String,
+    pub title: String,
+    pub app_name: Option<String>,
+    pub logo_url: Option<String>,
+    pub css_url: Option<String>,
+    pub custom_css: Option<String>,
+    pub allowed_redirect_origins: Vec<String>,
+}
+
+impl LoginPageOptions {
+    /// 从 [`AuthConfig`] 构建登录页渲染参数。
+    pub fn from_auth_config(auth_api_base: impl Into<String>, cfg: &AuthConfig) -> Self {
+        Self {
+            auth_api_base: auth_api_base.into(),
+            title: cfg.login_page_title.clone(),
+            app_name: cfg.login_page_app_name.clone(),
+            logo_url: cfg.login_page_logo_url.clone(),
+            css_url: cfg.login_page_css_url.clone(),
+            custom_css: cfg.login_page_css.clone(),
+            allowed_redirect_origins: cfg.allowed_redirect_origins.clone(),
+        }
+    }
+}
+
+/// 渲染内置静态登录页 HTML：注入运行期认证 API 前缀（如 `"/api/auth"`）与页面标题（仅允许站内相对路径跳转）。
+pub fn render_login_page(auth_api_base: &str, title: &str) -> String {
+    render_login_page_with_origins(auth_api_base, title, &[])
+}
+
+/// 渲染内置静态登录页 HTML，并注入允许 `?redirect=` 跨域跳转的 Origin 白名单（仅接受 `http://` 或 `https://`）。
+pub fn render_login_page_with_origins(
+    auth_api_base: &str,
+    title: &str,
+    allowed_redirect_origins: &[String],
+) -> String {
+    render_login_page_with_options(&LoginPageOptions {
+        auth_api_base: auth_api_base.to_string(),
+        title: title.to_string(),
+        app_name: None,
+        logo_url: None,
+        css_url: None,
+        custom_css: None,
+        allowed_redirect_origins: allowed_redirect_origins.to_vec(),
+    })
+}
+
+/// 按 [`LoginPageOptions`] 渲染内置静态登录页 HTML（支持自定义应用名、Logo 与 Origin 白名单）。
+pub fn render_login_page_with_options(opts: &LoginPageOptions) -> String {
+    const DEFAULT_TITLE: &str = "Flystem 登录";
+    let base = opts.auth_api_base.trim().trim_end_matches('/');
+    let base = if base.is_empty() { "/api/auth" } else { base };
+
+    let app_name_opt = opts
+        .app_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let title_trimmed = opts.title.trim();
+
+    let display_name = app_name_opt
+        .or_else(|| (!title_trimmed.is_empty()).then_some(title_trimmed))
+        .unwrap_or(DEFAULT_TITLE);
+    let page_title = match app_name_opt {
+        Some(name) if title_trimmed.is_empty() || title_trimmed == DEFAULT_TITLE => {
+            format!("{name} — 登录")
+        }
+        _ if !title_trimmed.is_empty() => title_trimmed.to_string(),
+        _ => DEFAULT_TITLE.to_string(),
+    };
+
+    let escaped_title = escape_html(&page_title);
+    let escaped_app_name = escape_html(display_name);
+    let escaped_base = escape_html(base);
+
+    let logo_html = opts
+        .logo_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| is_safe_logo_url(u))
+        .map(|url| {
+            format!(
+                r#"<div class="logo has-img"><img class="logo-img" src="{}" alt="{}" /></div>"#,
+                escape_html(url),
+                escaped_app_name
+            )
+        })
+        .unwrap_or_default();
+
+    let mut custom_css_html = String::new();
+    if let Some(url) = opts
+        .css_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| is_safe_stylesheet_url(u))
+    {
+        custom_css_html.push_str(&format!(
+            r#"  <link rel="stylesheet" href="{}" />"#,
+            escape_html(url)
+        ));
+    }
+    if let Some(css) = opts
+        .custom_css
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if !custom_css_html.is_empty() {
+            custom_css_html.push('\n');
+        }
+        let safe_css = escape_inline_style(css);
+        custom_css_html.push_str(&format!("  <style>{safe_css}</style>"));
+    }
+
+    let normalized_origins: Vec<String> = opts
+        .allowed_redirect_origins
+        .iter()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| {
+            let lower = s.to_ascii_lowercase();
+            lower.starts_with("http://") || lower.starts_with("https://")
+        })
+        .collect();
+    let origins_json = serde_json::to_string(&normalized_origins)
+        .unwrap_or_else(|_| "[]".to_string())
+        .replace('<', "\\u003c");
+    LOGIN_PAGE_TEMPLATE
+        .replace("__FLYSTEM_AUTH_BASE__", &escaped_base)
+        .replace("__FLYSTEM_PAGE_TITLE__", &escaped_title)
+        .replace("__FLYSTEM_APP_NAME__", &escaped_app_name)
+        .replace("__FLYSTEM_LOGO_HTML__", &logo_html)
+        .replace("__FLYSTEM_CUSTOM_CSS__", &custom_css_html)
+        .replace("__FLYSTEM_ALLOWED_REDIRECT_ORIGINS__", &origins_json)
+}
+
+fn is_safe_logo_url(raw: &str) -> bool {
+    if raw.is_empty() {
+        return false;
+    }
+    if raw.starts_with('/') && !raw.starts_with("//") {
+        return true;
+    }
+    let lower = raw.to_ascii_lowercase();
+    lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("data:image/")
+}
+
+fn is_safe_stylesheet_url(raw: &str) -> bool {
+    if raw.is_empty() {
+        return false;
+    }
+    if raw.starts_with('/') && !raw.starts_with("//") {
+        return true;
+    }
+    let lower = raw.to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+fn escape_inline_style(raw: &str) -> String {
+    // 防止内联 CSS 中出现 `</style>`（不区分大小写）提前闭合标签
+    let mut out = String::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 7 <= bytes.len() && bytes[i..i + 7].eq_ignore_ascii_case(b"</style") {
+            out.push_str("<\\/style");
+            i += 7;
+        } else {
+            let ch = raw[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use chrono::Utc;
 use password_hash::{SaltString, rand_core::OsRng};
@@ -161,6 +351,87 @@ pub async fn bootstrap_admin<C: ConnectionTrait>(
         link.insert(db).await?;
     }
     Ok(())
+}
+
+/// 生成满足强安全策略的随机密码（至少包含大写、小写、数字与特殊符号，最小长度 12）。
+pub fn generate_strong_password(len: usize) -> String {
+    use password_hash::rand_core::RngCore as _;
+    const UPPER: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const LOWER: &[u8] = b"abcdefghijkmnopqrstuvwxyz";
+    const DIGIT: &[u8] = b"23456789";
+    const SPECIAL: &[u8] = b"!@#$%^&*-_=+";
+    const ALL: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+";
+
+    let target_len = len.max(12);
+    let mut rng = OsRng;
+    let mut chars = Vec::with_capacity(target_len);
+    chars.push(UPPER[(rng.next_u32() as usize) % UPPER.len()] as char);
+    chars.push(LOWER[(rng.next_u32() as usize) % LOWER.len()] as char);
+    chars.push(DIGIT[(rng.next_u32() as usize) % DIGIT.len()] as char);
+    chars.push(SPECIAL[(rng.next_u32() as usize) % SPECIAL.len()] as char);
+    while chars.len() < target_len {
+        chars.push(ALL[(rng.next_u32() as usize) % ALL.len()] as char);
+    }
+    // Fisher-Yates 洗牌打散前 4 位固定字符集位置
+    for i in (1..chars.len()).rev() {
+        let j = (rng.next_u32() as usize) % (i + 1);
+        chars.swap(i, j);
+    }
+    chars.into_iter().collect()
+}
+
+/// 运维重置指定管理员密码：校验复杂度策略、更新 Argon2id 哈希、自动解锁账号、吊销全部旧会话。
+///
+/// 返回被吊销的旧会话条数。
+pub async fn reset_admin_password<C: ConnectionTrait>(
+    db: &C,
+    policy: &AuthSecurityPolicy,
+    username: &str,
+    new_password: &str,
+    force_change_pw: bool,
+) -> Result<u64, AuthError> {
+    let uname = username.trim();
+    if uname.is_empty() {
+        return Err(AuthError::BadRequest("用户名不能为空".to_string()));
+    }
+    validate_password(uname, new_password, policy).map_err(AuthError::BadRequest)?;
+
+    let user = entity::user::Entity::find()
+        .filter(entity::user::Column::Username.eq(uname))
+        .filter(entity::user::Column::DeletedAt.eq(0_i64))
+        .one(db)
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))?
+        .ok_or_else(|| AuthError::BadRequest(format!("用户 `{uname}` 不存在")))?;
+
+    let uid = user.id;
+    let next_ver = user.version.saturating_add(1);
+    let hash = hash_password(new_password).map_err(|e| AuthError::Internal(e.to_string()))?;
+    let now = Utc::now();
+
+    let mut active: entity::user::ActiveModel = user.into();
+    active.password_hash = Set(Some(hash));
+    active.password_changed_at = Set(Some(now));
+    active.must_change_password = Set(force_change_pw);
+    active.failed_login_count = Set(0);
+    active.failed_login_at = Set(None);
+    active.locked_until = Set(None);
+    active.enabled = Set(true);
+    active.updated_at = Set(now);
+    active.version = Set(next_ver);
+    active
+        .update(db)
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))?;
+
+    let revoked = entity::session::Entity::delete_many()
+        .filter(entity::session::Column::UserId.eq(uid))
+        .exec(db)
+        .await
+        .map_err(|e| AuthError::Internal(e.to_string()))?
+        .rows_affected;
+
+    Ok(revoked)
 }
 
 #[cfg(test)]
@@ -406,6 +677,120 @@ mod tests {
             "Adm!n@Secure2026",
             users[0].password_hash.as_deref().unwrap_or_default()
         ));
+    }
+
+    #[test]
+    fn login_page_disabled_by_default_and_renders_safely() {
+        let cfg = crate::AuthConfig::default();
+        assert!(!cfg.login_page_enabled);
+        assert_eq!(cfg.login_page_path, "/login");
+        assert!(cfg.allowed_redirect_origins.is_empty());
+
+        let html = crate::render_login_page("/api/auth/", "<Demo> & \"Auth\"");
+        assert!(html.contains("/api/auth"));
+        assert!(!html.contains("__FLYSTEM_AUTH_BASE__"));
+        assert!(!html.contains("__FLYSTEM_PAGE_TITLE__"));
+        assert!(!html.contains("__FLYSTEM_APP_NAME__"));
+        assert!(!html.contains("__FLYSTEM_LOGO_HTML__"));
+        assert!(!html.contains("__FLYSTEM_CUSTOM_CSS__"));
+        assert!(!html.contains("__FLYSTEM_ALLOWED_REDIRECT_ORIGINS__"));
+        assert!(!html.contains("class=\"logo"));
+        assert!(!html.contains("<link rel=\"stylesheet\""));
+        assert!(html.contains("&lt;Demo&gt; &amp; &quot;Auth&quot;"));
+        assert!(html.contains("const ALLOWED_REDIRECT_ORIGINS = [];"));
+
+        let html_with_origins = crate::render_login_page_with_origins(
+            "/api/auth",
+            "Auth",
+            &[
+                "http://localhost:5173/".to_string(),
+                "https://app.example.com".to_string(),
+                "javascript:alert(1)".to_string(),
+                "http://evil.test/</script>".to_string(),
+            ],
+        );
+        assert!(html_with_origins.contains("\"http://localhost:5173\""));
+        assert!(html_with_origins.contains("\"https://app.example.com\""));
+        assert!(!html_with_origins.contains("javascript:alert(1)"));
+        assert!(!html_with_origins.contains("</script>\""));
+
+        let branded = crate::render_login_page_with_options(&crate::LoginPageOptions {
+            auth_api_base: "/api/auth".to_string(),
+            title: "Flystem 登录".to_string(),
+            app_name: Some("CoupletBot".to_string()),
+            logo_url: Some("/assets/logo.svg".to_string()),
+            css_url: Some("/assets/login.css".to_string()),
+            custom_css: Some(":root { --primary: #10b981; }</style><script>".to_string()),
+            allowed_redirect_origins: vec![],
+        });
+        assert!(branded.contains("<title>CoupletBot — 登录</title>"));
+        assert!(branded.contains("<h1>CoupletBot</h1>"));
+        assert!(branded.contains(r#"src="/assets/logo.svg""#));
+        assert!(branded.contains(r#"<link rel="stylesheet" href="/assets/login.css" />"#));
+        assert!(branded.contains("--primary: #10b981;"));
+        assert!(!branded.contains("</style><script>"));
+
+        let unsafe_logo = crate::render_login_page_with_options(&crate::LoginPageOptions {
+            auth_api_base: "/api/auth".to_string(),
+            title: "Flystem 登录".to_string(),
+            app_name: Some("couplet".to_string()),
+            logo_url: Some("javascript:alert(1)".to_string()),
+            css_url: Some("javascript:alert(2)".to_string()),
+            custom_css: None,
+            allowed_redirect_origins: vec![],
+        });
+        assert!(!unsafe_logo.contains("javascript:alert(1)"));
+        assert!(!unsafe_logo.contains("javascript:alert(2)"));
+        assert!(!unsafe_logo.contains("class=\"logo"));
+        assert!(!unsafe_logo.contains("<link rel=\"stylesheet\""));
+    }
+
+    #[cfg(feature = "sqlite")]
+    #[tokio::test]
+    async fn reset_admin_password_updates_hash_unlocks_and_revokes_sessions() {
+        use sea_orm::{ActiveModelTrait, ActiveValue::Set, Database};
+
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        crate::sync_schema(&db).await.unwrap();
+        crate::seed_builtin_roles(&db).await.unwrap();
+        crate::bootstrap_admin(&db, "admin", "OldPass@2026!", false)
+            .await
+            .unwrap();
+
+        let policy = crate::AuthSecurityPolicy::default();
+        // 先登录产生会话，并模拟账号被锁定
+        let login = crate::service::login(&db, &policy, "admin", "OldPass@2026!", None, None)
+            .await
+            .unwrap();
+        let mut locked: crate::entity::user::ActiveModel = login.user.into();
+        locked.failed_login_count = Set(5);
+        locked.locked_until = Set(Some(chrono::Utc::now() + chrono::Duration::minutes(15)));
+        locked.update(&db).await.unwrap();
+
+        // 弱密码应被策略拦截
+        assert!(crate::reset_admin_password(&db, &policy, "admin", "123", true).await.is_err());
+
+        // 使用强随机密码重置：解锁 + 吊销旧会话 + 标记必须改密
+        let generated = crate::generate_strong_password(16);
+        let revoked = crate::reset_admin_password(&db, &policy, "admin", &generated, true)
+            .await
+            .unwrap();
+        assert_eq!(revoked, 1);
+
+        // 旧令牌失效
+        assert!(
+            crate::service::authenticate_token(&db, &policy, &login.token)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // 新密码可直接登录且账号已解锁
+        let relogin = crate::service::login(&db, &policy, "admin", &generated, None, None)
+            .await
+            .unwrap();
+        assert!(relogin.user.must_change_password);
+        assert_eq!(relogin.user.failed_login_count, 0);
+        assert!(relogin.user.locked_until.is_none());
     }
 }
 

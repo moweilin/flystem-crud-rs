@@ -16,8 +16,9 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use bytes::Bytes;
+
+use crate::ApiError;
 
 pub static HEADER_IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 pub static HEADER_X_IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("x-idempotency-key");
@@ -163,11 +164,7 @@ pub async fn idempotency_middleware(
     match store.begin(&composite_key) {
         Ok(()) => {}
         Err(EntryState::InFlight) => {
-            return (
-                StatusCode::CONFLICT,
-                Json(serde_json::json!({ "error": "相同请求正在处理中，请勿重复提交" })),
-            )
-                .into_response();
+            return ApiError::conflict("相同请求正在处理中，请勿重复提交").into_response();
         }
         Err(EntryState::Completed {
             status,
